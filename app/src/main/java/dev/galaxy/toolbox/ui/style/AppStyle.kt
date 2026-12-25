@@ -4,7 +4,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 
 /** The page model is shared; only its visual language changes. */
 internal enum class AppStyle(val preferenceValue: String, val label: String) {
-    LIQUID_GLASS("liquid_glass", "Liquid Glass"),
+    LIQUID_GLASS("liquid_glass", "經典風格"),
     MIUIX("miuix", "Miuix 風格");
 
     companion object {

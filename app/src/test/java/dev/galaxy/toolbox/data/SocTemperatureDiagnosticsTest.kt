@@ -49,7 +49,7 @@ class SocTemperatureDiagnosticsTest {
         assertEquals(readings.map { it.sensor.id }.toSet(), diagnostics.unconfirmed.map { it.sensor.id }.toSet())
         assertNull(diagnostics.summary)
         assertTrue(diagnostics.identified.isEmpty())
-        assertFalse(diagnostics.explanation.contains("權限不足"))
+        assertFalse(diagnostics.explanation.contains(MissingValue.NOT_PERMITTED))
         assertTrue(diagnostics.explanation.contains("不代表手機沒有感測器"))
     }
 
@@ -65,7 +65,7 @@ class SocTemperatureDiagnosticsTest {
         val diagnostics = SocTemperatureDiagnostics.build(listOf(denied), now)
         assertEquals(listOf(denied), diagnostics.identified)
         assertNull(diagnostics.summary)
-        assertTrue(diagnostics.explanation.contains("權限不足 1"))
+        assertTrue(diagnostics.explanation.contains("系統不允許讀取 1"))
     }
 
     @Test fun staleAndUnparsableSocNeverBecomeFreshSummaryOrZero() {
@@ -78,6 +78,21 @@ class SocTemperatureDiagnosticsTest {
         assertNull(malformed.celsius)
     }
 
+    @Test fun aHotterClueNeverHidesASurerSource() {
+        val clue = reading("video", "61000", mapOf("SoC manufacturer" to "Qualcomm"), model = "SM-S9480")
+        val sure = reading("soc-therm", "48000")
+        val hottestSure = reading("soc_die_0", "50000")
+        assertEquals(EvidenceConfidence.LOW, clue.sensor.classification.confidence)
+        assertEquals(sure.sensor.classification.confidence, hottestSure.sensor.classification.confidence)
+        assertTrue(sure.sensor.classification.confidence < EvidenceConfidence.LOW)
+        for (readings in listOf(listOf(clue, sure, hottestSure), listOf(hottestSure, sure, clue))) {
+            val diagnostics = SocTemperatureDiagnostics.build(readings, now)
+            assertEquals(hottestSure, diagnostics.summary)
+            assertTrue(diagnostics.explanation.endsWith("\n可信度較低的測點只在沒有其他來源時採用。"))
+        }
+        assertEquals(clue, SocTemperatureDiagnostics.build(listOf(clue), now).summary)
+    }
+
     @Test fun discoveryErrorDoesNotTurnUnidentifiedNodesIntoPermissionFailures() {
         val issue = diagnostic("/sys/class/thermal", TemperatureReadStatus.PERMISSION_DENIED, now, "EACCES")
         val unknown = reading("qcm-0-0")
@@ -88,7 +103,7 @@ class SocTemperatureDiagnosticsTest {
         assertNull(diagnostics.summary)
     }
 
-    @Test fun userDevCheckVideoMappingIsLimitedToS26UltraAndRemainsExplicitlyLowConfidence() {
+    @Test fun videoLabelCountsAsSocOnlyOnTheS26UltraAndStaysLowConfidence() {
         val metadata = mapOf("SoC manufacturer" to "Qualcomm")
         val video = reading("video", "41000", metadata, model = "SM-S9480")
         assertEquals(TemperatureGroup.SOC, video.sensor.classification.group)

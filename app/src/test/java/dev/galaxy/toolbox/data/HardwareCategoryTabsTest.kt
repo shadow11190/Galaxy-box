@@ -55,4 +55,27 @@ class HardwareCategoryTabsTest {
         rule.onNodeWithText("編解碼").assertIsDisplayed().assertIsSelected()
         rule.runOnIdle { assertTrue("分類列未移動", state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 0) }
     }
+
+    @Test fun lensSettlesOnTheCenterOfDifferentWidthTabs() {
+        var category by mutableStateOf(HardwareCategory.CPU)
+        rule.setContent {
+            GalaxyBoxTheme(true) {
+                Box(Modifier.width(360.dp)) {
+                    HardwareCategoryTabs(category, { category = it }, rememberLazyListState())
+                }
+            }
+        }
+
+        fun assertLensCentered(title: String) {
+            val tab = rule.onNodeWithText(title).assertIsSelected().fetchSemanticsNode().boundsInRoot
+            val lens = rule.onNodeWithTag("hardware-category-lens").fetchSemanticsNode().boundsInRoot
+            assertEquals(tab.center.x, lens.center.x, 2f)
+            rule.onAllNodesWithText(title).assertCountEquals(1)
+        }
+
+        assertLensCentered("處理器")
+        rule.onNodeWithText("圖形").performClick()
+        rule.waitForIdle()
+        assertLensCentered("圖形")
+    }
 }

@@ -1,16 +1,4 @@
-# 底部液態導覽與刷新率 · 2026-10-20 本機修訂
-
-版本維持 0.6.7 / versionCode 14、原圖標和既有 Debug 簽章。沒有推送 GitHub 或上傳雲端。
-
-## 玻璃外觀
-
-以原版 v0.6.7 的 `LiquidNavigation.kt` 為基準，保留 Backdrop 1.0.0 的背景捕捉、模糊、弧面折射、色散、高光、內陰影，以及圖示／文字的獨立放大捕捉。先前移除捕捉層會使玻璃變平，這次已恢復。
-
-只移除外層導覽膠囊的實心填色／漸層；捕捉層內的膠囊也沒有填色或第二層陰影。玻璃泡泡停留時保持凸起與折射，按壓時輕微變形。泡泡和外框是兄弟圖層，外側保留溢出空間；清單內容延伸至導覽後方，以末端內容留白保護最後的按鈕，避免捕捉視窗提前結束造成橫向斷層。
-
-液態玻璃仍預設關閉，Android／GPU 不支援或特效失敗時回退一般卡片。另有「導覽列背景」開關；關閉時，導覽本體不繪製底板、模糊、折射、背景陰影或高光，只保留圖示、文字和移動選取輪廓，點按和拖曳仍可用。
-
-使用者提供的 ChatGPT Library 影片連結在目前瀏覽器要求登入，未能播放；本次依既有 v0.6.7 原始實作、圖片和文字操作要求整合，沒有宣稱逐幀比對該影片。
+# 導覽列與刷新率
 
 ## 連續互動
 
@@ -21,7 +9,7 @@
 
 ## 刷新率策略與效能
 
-只讀取目前螢幕的模式，找出**相同實體解析度**下最高的有效刷新率候選，沒有寫死 60／120 Hz。Android 30+ 使用視窗 `preferredRefreshRate` 偏好，不主動切解析度；Android 26–29 使用同解析度模式偏好。Compose 1.9.5 的 `preferredFrameRate(High)` 在支援的 Android 版本配合繪製提出高刷新偏好。
+只讀取目前螢幕的模式，找出**相同實體解析度**下最高的有效刷新率候選，沒有寫死 60／120 Hz。Android 30+ 使用視窗 `preferredRefreshRate` 偏好，不主動切解析度；Android 26–29 使用同解析度模式偏好。Compose 的 `preferredFrameRate(High)` 在支援的 Android 版本配合繪製提出高刷新偏好。
 
 公開 API 沒有跨廠牌通用方法完整讀出使用者的刷新率上限／所有 OEM 限制，因此候選不代表系統一定允許。省電或 Android 系統熱狀態達嚴重以上時釋放偏好，其他情況也由系統與使用者設定裁定；沒有更改系統設定、隱藏 API、Root 或 ADB 強制鎖頻。
 
@@ -31,8 +19,8 @@
 
 ## 真機檢查方式
 
-1. 安裝本次 App APK 與配套 androidTest APK。版本號未變，請認明檔名含 `navigation` 的新檔；簽章一致可覆蓋安裝。
-2. 在總覽的顯示效果，分別測試：一般模式、玻璃開啟、導覽列背景關閉。確認玻璃開啟且背景開啟時，停留即有透底折射和放大，沒有實心底板或橫向斷層；泡泡頂端與左右端沒有被切掉。
+1. 用 `./gradlew assembleDebug assembleDebugAndroidTest` 建立 App 與配套的測試 APK，兩個都安裝到手機。
+2. 在設定分別測試：玻璃關閉、玻璃開啟、導覽列背景關閉。玻璃開啟且背景開啟時應有透底折射，沒有實心底板或橫向斷層；泡泡頂端與左右端沒有被切掉。
 3. 快速連點第一與第五頁、連續左右拖曳、中途反向、放開前取消、轉向／改視窗尺寸。泡泡與頁面應接續當前位置，沒有回到舊位置再開始；每頁捲動位置保留，背景關閉時操作同樣成立。
 4. 淺／深色、1.0／1.6／2.0 字體縮放、窄視窗及 RTL 都檢查文字和可點範圍。玻璃折射必須在支援 RuntimeShader 的真機 GPU 確認，Windows 排版圖不能替代。
 5. 分別以手機實際支援的更新率／解析度設定測試。開啟省電與返回桌面再回 App，檢查偏好釋放與恢復；不要為了測試製造過熱。
@@ -42,8 +30,8 @@
 以下測試不使用 Compose 虛擬測試時鐘，會在真實視窗進行多次左右拖曳，中途打斷彈簧；保留目前玻璃偏好和真實硬體資料。
 
 ```text
-adb install -r Galaxy-box-v0.6.7-navigation-20261020.apk
-adb install -r Galaxy-box-v0.6.7-navigation-androidTest.apk
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell am instrument -w -e class dev.galaxy.toolbox.FramePacingDeviceTest dev.galaxy.toolbox.test/androidx.test.runner.AndroidJUnitRunner
 adb shell run-as dev.galaxy.toolbox cat files/navigation-frame-metrics.json
 ```
@@ -60,12 +48,10 @@ adb shell run-as dev.galaxy.toolbox cat files/navigation-frame-metrics.json
 
 最後用 Android 系統追蹤／Perfetto（支援版本）檢查 FrameTimeline、UI thread、RenderThread、GPU 與 SurfaceFlinger。依當下螢幕周期比較預期 deadline 與實際呈現；不要只看顯示 120 Hz 就宣稱 120 fps。`dumpsys gfxinfo ... framestats` 可補充 UI 幀時間，也不能單獨代表實際呈現 FPS。靜止畫面本來就可能沒有新幀，不能將省電的停止繪製視為掉幀。
 
-本機建置結果及仍未驗證項目以同目錄 `BUILD-REPORT.md` 為準。
-
 ## 官方定義參考
 
 - [Android frame-rate requests](https://developer.android.com/media/optimize/performance/frame-rate)
 - [Display modes and refresh rate](https://developer.android.com/reference/android/view/Display)
 - [View requested frame rate](https://developer.android.com/reference/android/view/View)
 - [Compose interruptible animation](https://developer.android.com/develop/ui/compose/animation/advanced)
-- [Backdrop 1.0.0 source](https://github.com/Kyant0/AndroidLiquidGlass/tree/1.0.0)
+- [Backdrop 2.0.1 source](https://github.com/Kyant0/AndroidLiquidGlass/tree/2.0.1)

@@ -1,0 +1,5 @@
+<resources>
+    <!-- Page colors of ThemeNeutrals. The system shows them before the app has drawn anything. -->
+    <color name="window_background_light">#F2F2F7</color>
+    <color name="window_background_dark">#000000</color>
+</resources>

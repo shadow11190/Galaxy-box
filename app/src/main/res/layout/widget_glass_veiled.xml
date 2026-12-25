@@ -1,0 +1,8 @@
+<!-- widget_glass with a dark veil behind the glass. A launcher shows it by itself right after somebody changed a dark wallpaper to a very bright one
+     and the text is still white (RemoteViews.setLightBackgroundLayoutId). The next update brings dark text and widget_glass again. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:forceDarkAllowed="false" tools:targetApi="29">
+    <ImageView android:id="@+id/widget_veil" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:src="@drawable/widget_veil" android:importantForAccessibility="no" />
+    <include layout="@layout/widget_glass" />
+</FrameLayout>

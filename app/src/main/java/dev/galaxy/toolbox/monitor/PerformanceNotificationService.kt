@@ -5,20 +5,22 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
-import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import dev.galaxy.toolbox.MainActivity
 import dev.galaxy.toolbox.R
+import dev.galaxy.toolbox.model.MissingValue
 import dev.galaxy.toolbox.ui.AppText
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 class PerformanceNotificationService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // The notification is only touched on the main thread: after the service has ended no late update can bring it back.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val screen by lazy { ScreenSignals(this) }
     private var monitor: Job? = null
     override fun onBind(intent: Intent?) = null
 
@@ -28,13 +30,15 @@ class PerformanceNotificationService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (monitor?.isActive == true) return START_NOT_STICKY
+        // Already running: another language was chosen, so everything is written again.
+        monitor?.cancel()
         val manager = getSystemService(NotificationManager::class.java)
         try {
             manager.createNotificationChannel(NotificationChannel(CHANNEL,
                 AppText.forContext(this, "效能通知"), NotificationManager.IMPORTANCE_LOW))
-            ServiceCompat.startForeground(this, ID, notification(AppText.forContext(this, "等待資料")),
+            ServiceCompat.startForeground(this, ID, notification(AppText.forContext(this, MissingValue.READING)),
                 if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
+            screen.register()
         } catch (_: RuntimeException) {
             error.value = "無法開啟效能通知。"
             stopSelf()
@@ -42,14 +46,13 @@ class PerformanceNotificationService : Service() {
         }
         active.value = true
         monitor = scope.launch {
-            val power = getSystemService(PowerManager::class.java)
-            while (isActive && allowed(this@PerformanceNotificationService)) {
-                if (power.isInteractive) {
-                    val context = this@PerformanceNotificationService
-                    val text = MonitorReadings.read(context, forNotification = true).notificationText(context)
+            val context = this@PerformanceNotificationService
+            while (isActive && allowed(context)) {
+                if (screen.screenOn) {
+                    val text = withContext(Dispatchers.IO) { MonitorReadings.read(context, forNotification = true).notificationText(context) }
                     runCatching { manager.notify(ID, notification(text)) }
                 }
-                delay(if (power.isInteractive) 5_000 else 15_000)
+                screen.awaitNext(5_000)
             }
             stopSelf()
         }
@@ -57,26 +60,29 @@ class PerformanceNotificationService : Service() {
     }
 
     private fun notification(text: String): Notification {
-        val open = PendingIntent.getActivity(this, ID, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(this, ID, openApp(this), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val stop = PendingIntent.getService(this, ID, Intent(this, javaClass).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
-        return NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_charging_status)
+        return NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_performance_status)
             .setContentTitle(AppText.forContext(this, "效能通知")).setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open)
             .setOngoing(true).setOnlyAlertOnce(true)
+            // Android 14 and later let people swipe it away. That ends the monitor, otherwise it would be back in seconds.
+            .setDeleteIntent(stop)
             .addAction(0, AppText.forContext(this, "停止效能通知"), stop).build()
     }
 
     override fun onDestroy() {
         scope.cancel()
+        screen.unregister()
         active.value = false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
 
     companion object {
-        private const val ID = 4612
+        internal const val ID = 4612
         private const val CHANNEL = "performance_status"
-        private const val STOP = "dev.galaxy.toolbox.STOP_PERFORMANCE_MONITOR"
+        internal const val STOP = "dev.galaxy.toolbox.STOP_PERFORMANCE_MONITOR"
         private val active = MutableStateFlow(false)
         val running = active.asStateFlow()
         internal val error = MutableStateFlow<String?>(null)
@@ -98,3 +104,7 @@ class PerformanceNotificationService : Service() {
         fun stop(context: Context) { context.stopService(Intent(context, PerformanceNotificationService::class.java)) }
     }
 }
+
+/** Brings the app back as it is. Without these flags a second main screen would be stacked on the open one. */
+internal fun openApp(context: Context) = Intent(context, MainActivity::class.java)
+    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)

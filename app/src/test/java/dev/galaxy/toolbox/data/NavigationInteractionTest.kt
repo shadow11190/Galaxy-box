@@ -44,7 +44,7 @@ class NavigationInteractionTest {
     private var opticalFailures = 0
     private var backgroundVisible by mutableStateOf(true)
     private val pages = listOf("總覽", "硬體", "電池", "更新", "檢測")
-    private fun setup(requestGlass: Boolean = false) {
+    private fun setup(requestGlass: Boolean = false, tier: GlassTier = GlassTier.STATIC) {
         rule.setContent {
             val original = LocalDensity.current
             val view = LocalView.current
@@ -56,7 +56,10 @@ class NavigationInteractionTest {
                     val navigation = rememberNavigationMotion(selected, pages.size)
                     Box(Modifier.width(width).fillMaxHeight()) {
                         GalaxyBackdrop(if (requestGlass) Modifier.layerBackdrop(source) else Modifier)
-                        CompositionLocalProvider(LocalGlass provides GlassEnvironment(requestGlass, source, { opticalFailures++ })) {
+                        CompositionLocalProvider(
+                            LocalGlass provides GlassEnvironment(requestGlass, source, { opticalFailures++ }),
+                            LocalGlassTier provides tier,
+                        ) {
                         Column(Modifier.fillMaxSize()) {
                             Text("導覽互動測試 · 無手機資料", color = androidx.compose.material3.MaterialTheme.colorScheme.onBackground)
                             NavigationPages(navigation, Modifier.weight(1f)) { index ->
@@ -134,12 +137,26 @@ class NavigationInteractionTest {
         assertEquals(1f,position(),.002f)
     }
 
-    @Test fun restingGlassBubbleCoversOneTabAndKeepsTouchAccessibility() {
+    private fun indicator() = rule.onNodeWithTag("navigation-indicator").fetchSemanticsNode().boundsInRoot
+    private fun assertIndicatorInsideBar() {
+        val panel = rule.onNodeWithTag("navigation-panel").fetchSemanticsNode().boundsInRoot
+        val frame = indicator()
+        val inset = with(rule.density) { 4.dp.toPx() } - .5f
+        assertTrue("$frame must stay 4 dp inside $panel", frame.left >= panel.left + inset && frame.right <= panel.right - inset &&
+            frame.top >= panel.top + inset && frame.bottom <= panel.bottom - inset)
+    }
+
+    /** Like UIKit, the selection is wider than its tab and overlaps the neighbors a little. */
+    @Test fun restingIndicatorCoversOneTabAndKeepsTouchAccessibility() {
         setup()
+        rule.onNodeWithTag("navigation-panel").assertHeightIsEqualTo(64.dp)
         rule.onNodeWithTag("navigation-indicator").assertHeightIsEqualTo(56.dp)
-        val bubble = rule.onNodeWithTag("navigation-indicator").fetchSemanticsNode().boundsInRoot
-        val tabWidth = page(0).fetchSemanticsNode().boundsInRoot.width
-        assertTrue(bubble.width > tabWidth && bubble.width <= tabWidth * 1.16f)
+        val tab = page(0).fetchSemanticsNode().boundsInRoot
+        val selection = indicator()
+        assertTrue("$selection must cover $tab", selection.left < tab.left && selection.right > tab.right)
+        assertTrue("$selection must not cover half of a neighbor of $tab", selection.width < tab.width * 1.25f)
+        assertEquals(tab.center.x, selection.center.x, 1f)
+        assertIndicatorInsideBar()
         page(0).assertIsSelected().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
         page(3).performClick().assertIsSelected()
         page(0).assertIsNotSelected()
@@ -239,58 +256,68 @@ class NavigationInteractionTest {
         }
     }
 
-    @Test fun pressExpandsBubbleAndCancellationReturnsToRestWithoutSwitching() {
+    @Test fun pressNeitherResizesTheIndicatorNorSwitches() {
         setup()
-        val rest = rule.onNodeWithTag("navigation-indicator").fetchSemanticsNode().boundsInRoot
+        val rest = indicator()
         nav().performTouchInput { down(Offset(width * .1f, center.y)) }
         rule.mainClock.advanceTimeBy(400)
-        val pressed = rule.onNodeWithTag("navigation-indicator").fetchSemanticsNode().boundsInRoot
-        assertTrue(pressed.width > rest.width * 1.04f)
+        assertEquals(rest, indicator())
         rule.runOnIdle { assertTrue(changes.isEmpty()) }
         nav().performTouchInput { cancel() }
-        val released = rule.onNodeWithTag("navigation-indicator").fetchSemanticsNode().boundsInRoot
-        assertEquals(rest.width, released.width, 1f)
+        assertEquals(rest, indicator())
         page(0).assertIsSelected()
     }
 
-    @Test fun opticalBubbleStaysRaisedWithoutLongPressAndInsideReserve() {
+    @Test fun indicatorStretchesTowardsTheTargetAndNeverLeavesTheBar() {
+        for (direction in listOf(false, true)) {
+            if (!direction) setup(requestGlass = true, tier = GlassTier.REFRACTIVE)
+            else rule.runOnIdle { rtl = true }
+            rule.waitForIdle()
+            val rest = indicator().width
+            rule.mainClock.autoAdvance = false
+            for (index in listOf(4, 0)) {
+                page(index).performClick()
+                var widest = rest
+                repeat(80) {
+                    rule.mainClock.advanceTimeByFrame()
+                    assertIndicatorInsideBar()
+                    widest = maxOf(widest, indicator().width)
+                }
+                assertTrue("widest $widest, rest $rest", widest > rest * 1.10f && widest <= rest * 1.15f + 1.5f)
+                rule.mainClock.advanceTimeBy(1500)
+                assertEquals(rest, indicator().width, 1f)
+                assertEquals(page(index).fetchSemanticsNode().boundsInRoot.center.x, indicator().center.x, 1f)
+            }
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test fun indicatorFitsTheBarWithLargeTextAndWithoutPanelBackground() {
         width = 320.dp
-        setup(requestGlass = true)
-        for (scale in listOf(1f, 1.6f, 2f)) {
-            rule.runOnIdle { fontScale = scale }
-            rule.mainClock.advanceTimeBy(500)
-            val panel = rule.onNodeWithTag("navigation-panel").fetchSemanticsNode().boundsInRoot
-            val reserve = rule.onNodeWithTag("navigation-optical-container").fetchSemanticsNode().boundsInRoot
-            val bubble = rule.onNodeWithTag("navigation-indicator").fetchSemanticsNode().boundsInRoot
-            assertTrue("Raised glass remains visible without pressing", bubble.top < panel.top && bubble.bottom > panel.bottom)
-            assertTrue(bubble.top >= reserve.top && bubble.bottom <= reserve.bottom)
-            assertTrue(rule.onNodeWithTag("navigation-panel").fetchSemanticsNode().children.isEmpty())
+        setup(requestGlass = true, tier = GlassTier.REFRACTIVE)
+        for (visible in listOf(true, false)) for (scale in listOf(1f, 1.6f, 2f)) {
+            rule.runOnIdle { backgroundVisible = visible; fontScale = scale }
             for (index in listOf(0, 4)) {
-                page(index).performClick(); rule.mainClock.advanceTimeBy(600)
-                val bar = nav().fetchSemanticsNode().boundsInRoot
-                nav().performTouchInput { down(Offset(if (index == 0) width * .1f else width * .9f, center.y)) }
-                rule.mainClock.advanceTimeBy(400)
-                val pressed = rule.onNodeWithTag("navigation-indicator").fetchSemanticsNode().boundsInRoot
-                assertTrue("Dragging keeps the same raised shape", pressed.height <= bubble.height * 1.08f)
-                assertTrue(pressed.top >= reserve.top && pressed.bottom <= reserve.bottom)
-                assertTrue(pressed.left >= 0 && pressed.right <= with(rule.density) { 320.dp.toPx() })
+                page(index).performClick().assertIsSelected()
+                assertIndicatorInsideBar()
                 val label = rule.onNodeWithText(pages[index]).fetchSemanticsNode().boundsInRoot
-                assertTrue(label.top >= pressed.top && label.bottom <= pressed.bottom)
-                nav().performTouchInput { cancel() }
+                assertTrue(label.top >= indicator().top && label.bottom <= indicator().bottom)
             }
         }
     }
 
-    @Test fun glassBubbleRemainsRaisedWhenNavigationPanelBackgroundIsHidden() {
-        backgroundVisible = false
-        setup(requestGlass = true)
-        val panel = rule.onNodeWithTag("navigation-panel").fetchSemanticsNode().boundsInRoot
-        val bubble = rule.onNodeWithTag("navigation-indicator").fetchSemanticsNode().boundsInRoot
-        assertTrue("The transparent panel must not flatten the glass bubble", bubble.top < panel.top)
-        assertTrue(bubble.bottom > panel.bottom)
-        page(3).performClick().assertIsSelected()
-        rule.mainClock.advanceTimeBy(600)
-        page(3).assertIsSelected()
+    @Test @Config(sdk = [26]) fun oldestSupportedAndroidDrawsTheOpaqueFallback() {
+        setup(requestGlass = false, tier = GlassTier.STATIC)
+        for (isDark in listOf(false, true)) {
+            rule.runOnIdle { dark = isDark; selected = 4 }
+            val bitmap = rule.runOnIdle { val v = drawingView!!; Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) } }
+            assertIndicatorInsideBar()
+            // Between the selection and the bar's lower edge only the bar's own surface is visible.
+            val panel = rule.onNodeWithTag("navigation-panel").fetchSemanticsNode().boundsInRoot
+            val card = ThemeNeutrals.of(isDark).card
+            val pixel = bitmap.getPixel(panel.center.x.toInt(), (panel.bottom - with(rule.density) { 2.dp.toPx() }).toInt())
+            assertEquals(card.red * 255f, android.graphics.Color.red(pixel).toFloat(), 4f)
+        }
     }
 
     @Test fun navigationFallbackLayoutRendersBothThemesAndLargeLabels() {
@@ -310,7 +337,7 @@ class NavigationInteractionTest {
     @Test fun opticalCaptureLayerKeepsOneAccessibleTabSetWithoutGlobalShaderFailure() {
         // The limited renderer may omit the lens but must keep the sibling capture
         // and a single accessible tab set. It does not validate physical refraction.
-        setup(requestGlass = true)
+        setup(requestGlass = true, tier = GlassTier.REFRACTIVE)
         pages.forEach { rule.onAllNodesWithText(it).assertCountEquals(1) }
         page(2).performClick().assertIsSelected()
         pages.forEach { rule.onAllNodesWithText(it).assertCountEquals(1) }

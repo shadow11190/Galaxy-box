@@ -22,7 +22,7 @@ class ThermalProbe(
         val gpuMetadata by lazy { files.gpuThermalMetadata() }
         roots.forEach { root ->
             val listing = files.list(root.path)
-            if (listing.status != TemperatureReadStatus.OK) diagnostics.add(diagnostic(root.path, listing.status, atMs, listing.detail))
+            if (listing.status != TemperatureReadStatus.OK) diagnostics.add(diagnostic(root.path, listing.status, atMs, listing.failure))
             val listed = listing.paths.filter { Regex("thermal_zone\\d+").matches(File(it).name) }
             val candidates = if (listed.isEmpty()) (0 until 256).map { File(root, "thermal_zone$it").path } else listed.take(256)
             candidates.forEach zone@ { directory ->
@@ -34,7 +34,7 @@ class ThermalProbe(
                 val children = files.list(directory).paths
                 val trips = children.filter { Regex("trip_point_\\d+_temp").matches(File(it).name) }.sorted().take(16)
                 val metadata = (platformMetadata + gpuMetadata + files.metadata(directory)).toMutableMap().apply {
-                    put("探索時間 epoch ms", atMs.toString())
+                    put(TemperatureDescriptor.DISCOVERED_AT, atMs.toString())
                     put("實際量測候選路徑", tempPath)
                     put("type 讀取狀態", type.status.title)
                     put("介面定義單位", "thermal temp / trip_point_*_temp 依 ABI 為毫攝氏度；狀態或未辨識節點不直接套用")

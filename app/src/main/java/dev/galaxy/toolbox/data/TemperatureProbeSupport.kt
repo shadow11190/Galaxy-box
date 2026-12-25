@@ -26,12 +26,12 @@ internal fun TemperatureFiles.gpuThermalMetadata(): Map<String, String> {
 internal fun TemperatureFiles.descriptor(name: String, path: String, source: TemperatureSource, unit: TemperatureUnit,
     metadata: Map<String, String>, classifier: TemperatureClassifier, model: String, reference: String): TemperatureDescriptor {
     val result = classifier.classify(name, path, source, unit, metadata, model)
-    val id = listOf(source.name, canonical(path), name, result.unit.name, result.classification.ruleId).joinToString("|")
+    val id = listOf(source.name, GpuPaths.canonical(this, path), name, result.unit.name, result.classification.ruleId).joinToString("|")
     return TemperatureDescriptor(id, name, path, source, result.unit, result.classification, metadata, reference)
 }
-internal fun diagnostic(path: String, status: TemperatureReadStatus, atMs: Long, detail: String): TemperatureReading {
+internal fun diagnostic(path: String, status: TemperatureReadStatus, atMs: Long, failure: String): TemperatureReading {
     val classification = TemperatureClassification(TemperatureKind.UNKNOWN, TemperatureGroup.UNKNOWN, "來源探索 · $path",
         EvidenceConfidence.UNKNOWN, "檔案系統明確回報的探索狀態；不推測感測器物理位置。", "source-diagnostic")
     return TemperatureReading(TemperatureDescriptor("diagnostic|$path", "來源探索", path, TemperatureSource.DIAGNOSTIC, TemperatureUnit.RAW, classification),
-        null, null, status, atMs, statusDetail = detail)
+        null, null, status, atMs, failure = failure)
 }

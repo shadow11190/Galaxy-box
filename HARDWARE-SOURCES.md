@@ -1,6 +1,6 @@
-# Galaxy box v0.6.5 硬體與相機來源
+# 硬體與相機資料的來源
 
-參考使用者提供的 DevCheck 截圖之資訊分組與掃讀方式，使用 Galaxy box 既有配色、圓角卡片及可關閉的 Backdrop。未引入 DevCheck 程式、商標、圖示、資產或資料表。附件原圖僅 97×1280、136×1280，小字無法逐欄辨識；以下為本版實際實作範圍，非宣稱完整複製其他 App。
+資訊依用途分組，方便快速掃讀。以下說明各類資料從哪裡來，以及不能代表什麼。
 
 ## 資料與畫面
 
@@ -37,4 +37,4 @@ API 29+ 的 getKeysNeedingPermission 可識別需相機權限的欄位；提供�
 - [Display.Mode](https://developer.android.com/reference/android/view/Display.Mode)：模式解析度與 API 34 supportedHdrTypes。
 - [Linux CPU Performance Scaling](https://www.kernel.org/doc/html/latest/admin-guide/pm/cpufreq.html)：cpufreq 政策、核心共享與 kHz 定義。
 
-實際測試數字與 APK 驗證見 BUILD-REPORT.md。Robolectric metadata／排版測試不是 Samsung 實機資料；S26 Ultra 的鏡頭 ID、權限前後欄位與輸出上限仍需手機核對。
+Robolectric 的資料與排版測試不是 Samsung 實機資料；S26 Ultra 的鏡頭 ID、權限前後欄位與輸出上限仍需手機核對。

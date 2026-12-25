@@ -79,8 +79,11 @@ class HardwareCatalogTest {
         assertTrue(v.lookup("Xiaomi", "25042PN24G", "dijun").isEmpty())
     }
     @Test fun aliasesAlwaysHaveTraceableSourcesAndSafeUnknownProcess() {
-        assertTrue(ChipNames.count >= 250)
-        for (c in ChipNames.search("Snapdragon")) assertTrue(c.source.startsWith("https://"))
+        assertTrue(ProcessorData.rows.size >= 250)
+        for (row in ProcessorData.rows) {
+            val sources = row.split('\t')[5].split('|').map { ProcessorData.sources[it] }
+            assertTrue(row, sources.all { it?.startsWith("https://") == true })
+        }
         assertNull(ChipNames.resolve("MT6991", null, null)!!.process)
     }
 }

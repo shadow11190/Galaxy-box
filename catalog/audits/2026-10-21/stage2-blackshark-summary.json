@@ -1,0 +1,27 @@
+{
+  "as_of": "2026-10-21",
+  "brand": "Black Shark",
+  "google_raw_rows": 24,
+  "google_unique_model_codes": 23,
+  "off_google_candidate_model_codes": 4,
+  "candidate_model_codes_total": 27,
+  "phone_model_codes": 19,
+  "tablet_model_codes": 8,
+  "already_exact_in_app": 7,
+  "without_exact_in_app": 20,
+  "verified_2018plus_in_app": 2,
+  "ambiguous_model_codes": [
+    "BSM4",
+    "SHARK KLE-A0",
+    "SHARK KSR-A0",
+    "SHARK PAR-A0",
+    "SHARK PRS-A0"
+  ],
+  "limits": [
+    "This is a candidate inventory, not a claim of exhaustive commercial products or release dates.",
+    "Google Device is not automatically a confirmed internal development codename.",
+    "A shared model or retail name is not enough to infer an exact SoC/GPU for every region or configuration.",
+    "Tablets remain candidates until their release year and model-to-product relationship are verified.",
+    "No app database rows were added in Stage 2."
+  ]
+}

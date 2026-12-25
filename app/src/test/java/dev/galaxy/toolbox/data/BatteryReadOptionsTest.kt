@@ -112,7 +112,7 @@ class BatteryReadOptionsTest {
             "$base/type" to "Battery", "$base/battery_cycle" to "12345",
             "$base/charge_full_design" to "5000")), ProbeKind.BATTERY)
         assertTrue(xiaomi.fields.any { it.label.startsWith("小米系循環") && it.value == "12345" })
-        assertFalse(xiaomi.fields.any { it.value == "5.0 mAh" })
+        assertFalse(xiaomi.fields.any { it.value.orEmpty().endsWith("mAh") })
         assertTrue(xiaomi.diagnostics.any { it.contains("charge_full_design") })
         val oppo = PrivilegedSnapshotParser.parse(payload("OPPO", mapOf(
             "$base/type" to "Battery", "$base/state_of_health" to "95",

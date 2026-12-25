@@ -1,17 +1,24 @@
 package dev.galaxy.toolbox.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -23,23 +30,26 @@ import kotlin.math.sin
 
 internal enum class HeaderIcon { SETTINGS, ABOUT, CLOSE }
 
-/** One small visual control with a full 48 dp touch target in either theme. */
+/**
+ * One small icon with a full 48 dp touch target; the surface belongs to its group. On [liquid] glass a touched
+ * icon almost dissolves into the light under the finger, and its neighbor steps back a little.
+ */
 @Composable internal fun HeaderIconButton(icon: HeaderIcon, label: String,
-    grouped: Boolean = false, onClick: () -> Unit) {
+    liquid: Boolean = false, neighborTouched: Boolean = false, onTouched: (Boolean) -> Unit = {}, onClick: () -> Unit) {
     val language = LocalAppLanguage.current
     val description = AppText.translate(label, language)
     val ink = GalaxyPalette.onSurface
-    val border = GalaxyPalette.onSurfaceVariant.copy(alpha = .16f)
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val strength = animateFloatAsState(if (liquid && pressed) .1f else if (liquid && neighborTouched) .85f else 1f,
+        tween(if (pressed) 80 else 250), label = "header-icon")
+    LaunchedEffect(pressed) { onTouched(pressed) }
     val shape = RoundedCornerShape(50)
-    val glass = LocalGlass.current.let { it.enabled && it.backdrop != null }
     Box(Modifier.size(48.dp)
-        .then(if (grouped) Modifier else if (glass) Modifier.galaxyGlass(shape, floating = true)
-            else Modifier.background(Panel, shape))
-        .then(if (grouped) Modifier else Modifier.border(.8.dp, border, shape))
         .clip(shape)
-        .clickable(role = Role.Button, onClickLabel = description, onClick = onClick)
+        .clickable(source, if (liquid) null else LocalIndication.current, role = Role.Button, onClickLabel = description, onClick = onClick)
         .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(22.dp)) {
+        Canvas(Modifier.size(22.dp).graphicsLayer { alpha = strength.value }) {
             val u = size.minDimension / 24f
             val center = Offset(size.width / 2f, size.height / 2f)
             val line = Stroke(1.9f * u)

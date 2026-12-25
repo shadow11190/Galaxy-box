@@ -27,7 +27,7 @@ class DeviceNamesTest {
         assertNull(duplicate.resolve("Samsung", "MODEL", "alpha"))
     }
     @Test fun bundledOfficialCatalogHasKnownFullModels() {
-        val file = File("src/main/assets/samsung-device-names.tsv")
+        val file = File("../catalog/generated/samsung-device-names.tsv")
         assertTrue(file.isFile)
         val names = file.bufferedReader().use { DeviceNames.parse(it.lineSequence()) }
         assertEquals("Galaxy S24 Ultra", names.resolve("Samsung", "SM-S9280", "e3q"))
@@ -48,7 +48,7 @@ class DeviceNamesTest {
         assertEquals("Samsung Exynos 2500", ChipNames.resolve("unknown", "exynos2500", null)?.name)
     }
     @Test fun s26UltraHasOfficialMarketingNameAndNeedsActualGen5Code() {
-        val names = File("src/main/assets/samsung-device-names.tsv").bufferedReader().use { DeviceNames.parse(it.lineSequence()) }
+        val names = File("../catalog/generated/samsung-device-names.tsv").bufferedReader().use { DeviceNames.parse(it.lineSequence()) }
         assertEquals("Galaxy S26 Ultra", names.resolve("Samsung", "SM-S9480", "m3q"))
         assertEquals("Galaxy S26 Ultra", names.resolve("Samsung", "SM-S948B/DS", "m3q"))
         assertEquals("Qualcomm Snapdragon 8 Elite Gen 5 for Galaxy", ChipNames.resolve("SM8850", null, "Galaxy S26 Ultra")?.name)

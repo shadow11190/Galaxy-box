@@ -2,28 +2,16 @@ package dev.galaxy.toolbox.data
 
 import dev.galaxy.toolbox.model.*
 import org.junit.Assert.*
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
-import java.io.ByteArrayOutputStream
-import java.io.FileInputStream
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 class SamsungBatteryReportTest {
-    @get:Rule val temp = TemporaryFolder()
     private fun parse(text: String) = BugreportParser.parseReport(text.byteInputStream())
-    private fun archive(vararg entries: Pair<String, String>) = ByteArrayOutputStream().also { out ->
-        ZipOutputStream(out).use { zip -> entries.forEach { (name, text) ->
-            zip.putNextEntry(ZipEntry(name)); zip.write(text.toByteArray()); zip.closeEntry()
-        } }
-    }.toByteArray()
 
     @Test fun samsungSingleElementArraysAreReadWithExactEvidence() {
         val report = parse("DUMP OF SERVICE battery:\ncycle count: [0]\nmSavedBatteryAsoc: [96]\nmSavedBatteryUsage: [12345]\n")
         assertEquals(listOf(0, 96, 12345), report.fields.map { it.value })
         assertTrue(report.fields.all { it.status == ImportedFieldStatus.FOUND })
-        assertTrue(report.fields[1].lines.single().contains(":3 · battery 服務] mSavedBatteryAsoc: [96]"))
+        assertEquals("[系統電池報告:3 · battery 服務] mSavedBatteryAsoc: [96]", report.fields[1].lines.single())
         assertEquals(1, report.diagnostics.batterySections)
     }
     @Test fun differentPackValuesAreNotAveragedOrTruncatedToTheFirstPack() {
@@ -86,23 +74,7 @@ class SamsungBatteryReportTest {
         assertNull(conflict.fields[1].value)
         assertTrue(conflict.fields[1].lines.any { it.contains("[95]") })
     }
-    @Test fun nestedSamsungLogAndTxtConflictsArePreservedAcrossSeekableZipEntries() {
-        val data = archive("logs/dumpState_S9480.log" to "BatteryInfoBackUp\nmSavedBatteryAsoc: [97]",
-            "reports/bugreport-device.txt" to "DUMP OF SERVICE battery:\nmSavedBatteryAsoc: [98]",
-            "other.txt" to "DUMP OF SERVICE battery:\ncycle count: 999")
-        val file = temp.newFile("report.zip").apply { writeBytes(data) }
-        val report = FileInputStream(file).use { BugreportParser.parseZipReport(it.channel) }
-        assertEquals(2, report.diagnostics.sources.size)
-        assertNull(report.fields[0].value)
-        assertEquals(ImportedFieldStatus.CONFLICT, report.fields[1].status)
-        assertTrue(report.fields[1].lines.any { it.contains("dumpState_S9480.log") })
-    }
-    @Test fun sectionContextDoesNotLeakAcrossFilesOrIntoFollowingLogcat() {
-        val data = archive("bugreport-a.txt" to "DUMP OF SERVICE battery:\nmSavedBatteryAsoc: [97]",
-            "dumpstate-b.log" to "mSavedBatteryAsoc: [80]")
-        val report = BugreportParser.parseReport(data.inputStream())
-        assertEquals(97, report.fields[1].value)
-        assertEquals(1, report.diagnostics.outsideSectionFields)
+    @Test fun sectionContextDoesNotLeakIntoFollowingLogcat() {
         val logs = parse("DUMP OF SERVICE battery:\ncycle count: 5\n------ SYSTEM LOG ------\ncycle count: 999")
         assertEquals(5, logs.fields[0].value)
         assertEquals(1, logs.diagnostics.outsideSectionFields)

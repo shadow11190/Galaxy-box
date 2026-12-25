@@ -4,6 +4,7 @@ import android.media.MediaDrm
 import android.os.Build
 import dev.galaxy.toolbox.model.HardwareCategory
 import dev.galaxy.toolbox.model.Reading
+import dev.galaxy.toolbox.model.TemperatureReadStatus
 import java.util.UUID
 
 /** Public DRM capabilities only. Never opens a playback session or reads device identifiers. */
@@ -11,11 +12,14 @@ object DrmDetails {
     private val widevine = UUID.fromString("edef8ba9-79d6-4ace-a3c8-27dcd51d21ed")
     private const val group = "受保護影片播放 · Widevine"
 
-    fun read(): List<Reading> {
-        val supported = runCatching { MediaDrm.isCryptoSchemeSupported(widevine) }.getOrDefault(false)
+    fun read(supports: (UUID) -> Boolean = MediaDrm::isCryptoSchemeSupported): List<Reading> {
+        // A failed query is not an answer; only an answer may say that the scheme is missing.
+        val supported = runCatching { supports(widevine) }.getOrElse {
+            return listOf(row("Widevine", null, "MediaDrm.isCryptoSchemeSupported", "", Failures.reason(it)))
+        }
         if (!supported) return listOf(row("Widevine", "系統未宣告支援", "MediaDrm.isCryptoSchemeSupported", "僅代表這個 DRM 方案的公開支援查詢結果。"))
         val drm = runCatching { MediaDrm(widevine) }.getOrElse {
-            return listOf(row("Widevine", null, "MediaDrm(Widevine)", CameraDetails.failure(it)))
+            return listOf(row("Widevine", null, "MediaDrm(Widevine)", "", Failures.reason(it)))
         }
         return try {
             buildList {
@@ -57,6 +61,6 @@ object DrmDetails {
         else -> "原始代碼 $level"
     }
 
-    private fun row(label: String, value: String?, source: String, detail: String) =
-        Reading(label, value, source, detail, HardwareCategory.CODECS, group)
+    private fun row(label: String, value: String?, source: String, detail: String, status: TemperatureReadStatus? = null) =
+        Reading(label, value, source, detail, HardwareCategory.CODECS, group, status)
 }

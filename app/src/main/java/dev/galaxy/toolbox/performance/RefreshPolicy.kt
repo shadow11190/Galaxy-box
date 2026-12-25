@@ -1,5 +1,7 @@
 package dev.galaxy.toolbox.performance
 
+import kotlin.math.abs
+
 data class RefreshMode(val id: Int, val width: Int, val height: Int, val hz: Float)
 data class RefreshDecision(val hz: Float?, val modeId: Int?, val reason: String)
 
@@ -20,6 +22,29 @@ object RefreshPolicy {
     }
 }
 
+/**
+ * What a person has chosen for one screen. The system hands out the numbers of the modes anew after a restart, an update
+ * or on another screen, so only size and rate identify a mode.
+ */
+data class PreferredMode(val width: Int, val height: Int, val hz: Float) {
+    fun find(modes: List<RefreshMode>): RefreshMode? = modes
+        .filter { it.width == width && it.height == height && abs(it.hz - hz) <= HZ_TOLERANCE }.minByOrNull { abs(it.hz - hz) }
+    override fun toString() = "${width}x${height}x$hz"
+    companion object {
+        private const val HZ_TOLERANCE = .01f
+        fun parse(text: String?): PreferredMode? {
+            val parts = text?.split('x')?.takeIf { it.size == 3 } ?: return null
+            return PreferredMode(parts[0].toIntOrNull() ?: return null, parts[1].toIntOrNull() ?: return null,
+                parts[2].toFloatOrNull()?.takeIf { it.isFinite() } ?: return null)
+        }
+    }
+}
+
+/** The two screens of a foldable share one display number. Their largest size tells them apart and does not change. */
+internal val List<RefreshMode>.largest: RefreshMode? get() = maxByOrNull { it.width.toLong() * it.height }
+
 data class RefreshSnapshot(val requestedHz: Float? = null, val reportedHz: Float? = null,
     val width: Int? = null, val height: Int? = null, val reason: String = "等待前景螢幕資訊",
-    val preferredModeId: Int? = null)
+    val preferredModeId: Int? = null, val modes: List<RefreshMode> = emptyList(),
+    /** Name of a connected monitor; null while the window is on a screen of the device itself. */
+    val monitorName: String? = null)

@@ -6,8 +6,16 @@ data class GpuAttempt(val metric: GpuMetric?, val path: String, val unit: GpuUni
     val atMs: Long, val value: Double? = null, val basis: String = "")
 data class GpuSnapshot(val atMs: Long? = null, val attempts: List<GpuAttempt> = emptyList(), val selected: List<GpuAttempt> = emptyList()) {
     fun fresh(now: Long) = atMs != null && now >= atMs && now - atMs <= 10_000
-    fun readings(now: Long): List<Reading> = if (!fresh(now)) emptyList() else selected.map { s ->
+    /** [time] writes the moment of the reading the way the language of the app does. */
+    fun readings(now: Long, time: (Long) -> String = { DisplayFormat.dateTime(it) }): List<Reading> = if (!fresh(now)) emptyList() else selected.map { s ->
         Reading(s.metric!!.title, if (s.metric == GpuMetric.BUSY) java.lang.String.format(java.util.Locale.ROOT, "%.1f%%", s.value) else (if (s.value == 0.0) "0.0" else java.math.BigDecimal.valueOf(s.value!!).stripTrailingZeros().toPlainString()) + " MHz",
-            s.path, "一般 App 唯讀\n原始值 ${s.raw} · 原始單位 ${s.unit.title}\n讀取 epoch ms ${s.atMs}\n${s.basis}", HardwareCategory.GPU, "GPU 即時監控")
+            s.path, "一般 App 唯讀\n原始值 ${s.raw}\n原始單位 ${s.unit.title}\n讀取時間 ${time(s.atMs)}\n${s.basis}", HardwareCategory.GPU, "GPU 即時監控")
     }
+
+    /**
+     * Only the driver of Qualcomm Adreno offers live values, with or without Shizuku. On another GPU the way through
+     * Shizuku ends without a result, so it is not offered. An unknown name leaves the question open.
+     */
+    fun supported(renderer: String?): Boolean =
+        renderer.isNullOrBlank() || renderer.contains("Adreno", ignoreCase = true) || selected.isNotEmpty()
 }

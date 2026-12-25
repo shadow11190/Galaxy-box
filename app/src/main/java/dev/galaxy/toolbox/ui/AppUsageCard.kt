@@ -16,6 +16,8 @@ import dev.galaxy.toolbox.data.AppUsageStats
 import dev.galaxy.toolbox.data.UsageMetric
 import dev.galaxy.toolbox.data.UsagePeriod
 import dev.galaxy.toolbox.data.UsageRanking
+import dev.galaxy.toolbox.model.MissingValue
+import dev.galaxy.toolbox.model.TemperatureReadStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
@@ -52,10 +54,10 @@ import java.util.Locale
             })
             if (settingsFailed) GalaxyText("無法開啟使用情況存取設定。", color = GalaxyPalette.error)
         } else {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 UsagePeriod.entries.forEach { option -> GalaxyChoiceChip(period == option, { period = option }, option.title) }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 UsageMetric.entries.forEach { option -> GalaxyChoiceChip(metric == option, { metric = option }, option.title) }
             }
             val result by produceState<UsageRanking?>(null, period, metric, refresh) {
@@ -64,17 +66,22 @@ import java.util.Locale
             }
             val resultForSelection = result
             when {
-                resultForSelection == null -> GalaxyText("載入中…", color = Muted)
-                resultForSelection.rows == null -> GalaxyText("此項統計無法取得。", color = Muted)
+                resultForSelection == null -> GalaxyText(MissingValue.READING, color = Muted)
+                resultForSelection.rows == null -> {
+                    val failed = resultForSelection.reason == TemperatureReadStatus.UNAVAILABLE
+                    GalaxyText(if (failed) "讀取失敗，請重試。" else "${metric.title} · ${MissingValue.reason(resultForSelection.reason, 10)}",
+                        color = if (failed) GalaxyPalette.error else Muted)
+                }
                 else -> {
                     val locale = Locale.forLanguageTag(LocalAppLanguage.current.key)
                     val format = remember(locale) { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, locale) }
                     GalaxyText("${format.format(Date(resultForSelection.from))} – ${format.format(Date(resultForSelection.to))}",
                         color = Muted, style = GalaxyTypography.labelSmall)
                     if (metric == UsageMetric.SCREEN) {
-                        GalaxyText("使用 Android 的前景時間日統計，分割畫面中的多個 App 可能重疊。",
+                        GalaxyText(if (period == UsagePeriod.DAY) "從午夜起，依 App 進出畫面的紀錄加總。分割畫面中的 App 會同時計時。"
+                            else "採用 Android 的每日統計，日界線由系統決定，不一定是午夜。分割畫面中的 App 會同時計時。",
                             color = Muted, style = GalaxyTypography.bodySmall)
-                        resultForSelection.firstRecorded?.takeIf { it > resultForSelection.from }?.let {
+                        resultForSelection.firstRecorded?.let {
                             GalaxyText("最早可讀紀錄：${format.format(Date(it))}", color = Muted, style = GalaxyTypography.bodySmall)
                         }
                     } else {

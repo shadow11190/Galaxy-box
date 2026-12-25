@@ -43,7 +43,7 @@ class DiagnosticsUiTest {
         }
     }
     @Test fun batteryUnknownRowsAreRemovedButSourceReportedZeroRemains() {
-        show { AppScrollContent(PaddingValues()) { batteryInformation(listOf(Reading("SOH", null, "API"), Reading("設計容量", null, "API"), BatteryPresentation.cycleCount(0))) } }
+        show { AppScrollContent(PaddingValues()) { batteryInformation(listOf(Reading("SOH", null, "API"), Reading("設計容量", null, "API"), BatteryPresentation.cycleCount(0, 36))) } }
         rule.onNodeWithText("SOH").assertDoesNotExist(); rule.onNodeWithText("設計容量").assertDoesNotExist()
         rule.onNodeWithText("系統回報 0").assertIsDisplayed()
     }
@@ -87,7 +87,7 @@ class DiagnosticsUiTest {
         val tests = TestCatalogue.available(TestCapabilities())
         val opened = mutableListOf<List<DeviceTest>>()
         scale = 1.6f
-        show { AppScrollContent(PaddingValues()) { deviceTestGrid(tests, emptyMap(), { opened += it }) } }
+        show { AppScrollContent(PaddingValues()) { deviceTestGrid(tests, emptyMap(), emptyList()) { opened += it } } }
         rule.runOnIdle { assertTrue(opened.isEmpty()) }
         rule.onNodeWithText("逐項檢查全部 4 項").performClick()
         assertEquals(tests, opened.single())
@@ -97,21 +97,36 @@ class DiagnosticsUiTest {
     }
     @Test fun fullGridRemainsReachableInLightDarkAndLargeText() {
         val tests = TestCatalogue.available(TestCapabilities(true, true, true, true, true, true, true, true, true, true, true, true, true, true, true))
-        show { Box(Modifier.fillMaxSize()) { GalaxyBackdrop(); AppScrollContent(PaddingValues()) { deviceTestGrid(tests, emptyMap(), {}) } } }
+        show { Box(Modifier.fillMaxSize()) { GalaxyBackdrop(); AppScrollContent(PaddingValues()) { deviceTestGrid(tests, emptyMap(), emptyList()) {} } } }
         for (isDark in listOf(false, true)) for (font in listOf(1f, 1.6f)) {
             rule.runOnIdle { dark = isDark; scale = font }
             rule.onNodeWithTag("app-scroll-content").performScrollToIndex(1)
-            tests.forEach { rule.onNodeWithText(it.title).performScrollTo().assertIsDisplayed().assertHasClickAction() }
+            tests.filter { it.toolGroup == null }.forEach {
+                rule.onNodeWithText(it.title).performScrollTo().assertIsDisplayed().assertHasClickAction()
+            }
             rule.onNodeWithTag("app-scroll-content").performScrollToIndex(0)
             val bitmap = rule.runOnIdle { val v = view!!; Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) } }
             val file = File("build/reports/visual-checks/diagnostics-${if (isDark) "dark" else "light"}-${if (font > 1f) "large" else "standard"}.png")
             file.parentFile?.mkdirs(); file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
+    @Test fun groupedToolsOpenIndividuallyAndStayOutOfTheManualQueue() {
+        val tests = TestCatalogue.available(TestCapabilities(wifi = true, appPermissions = true))
+        val opened = mutableListOf<List<DeviceTest>>()
+        show { AppScrollContent(PaddingValues()) { deviceTestGrid(tests, emptyMap(), emptyList()) { opened += it } } }
+        rule.onNodeWithText("逐項檢查全部 5 項").performClick()
+        assertEquals(tests.filter { it.toolGroup == null }, opened.single())
+        val wifiTitle = DeviceTest.WIFI_SCAN.title
+        rule.onNodeWithTag("app-scroll-content").performScrollToNode(hasText(wifiTitle))
+        rule.onNodeWithText(wifiTitle).performClick()
+        assertEquals(listOf(DeviceTest.WIFI_SCAN), opened.last())
+    }
+
     @Test fun microphonePermissionDoesNotAutomaticallyStartCapture() {
         var entered = false
-        show { PermissionGate(listOf(Manifest.permission.RECORD_AUDIO), "麥克風") { entered = true; Text("已進入錄音區") } }
-        rule.onNodeWithText("允許 麥克風 權限").assertIsDisplayed()
+        show { Column { PermissionGate(listOf(Manifest.permission.RECORD_AUDIO), "只在手機上即時計算音量，不存檔。") { entered = true; Text("已進入錄音區") } } }
+        rule.onNodeWithText("只在手機上即時計算音量，不存檔。").assertIsDisplayed()
+        rule.onNodeWithText("允許麥克風權限").assertIsDisplayed()
         rule.onNodeWithText("已進入錄音區").assertDoesNotExist()
         assertFalse(entered)
     }

@@ -15,7 +15,8 @@ import dev.galaxy.toolbox.model.Snapshot
 import dev.galaxy.toolbox.model.ByteUsage
 import dev.galaxy.toolbox.model.CpuCoreSample
 import dev.galaxy.toolbox.model.*
-import java.io.File
+import dev.galaxy.toolbox.ui.AppDisplayPreferences
+import dev.galaxy.toolbox.ui.readingTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -38,19 +39,19 @@ class HardwareRepository(private val context: Context) {
     private var hwmon = HwmonProbe(files = temperatureFiles, model = Build.MODEL)
     private val rescanTemperatures = java.util.concurrent.atomic.AtomicBoolean(false)
     private var lastHeadroomAttempt = -15_000L
-    private var headroom = ThermalHeadroomReading(status = if (Build.VERSION.SDK_INT < 30) TemperatureReadStatus.UNSUPPORTED else TemperatureReadStatus.UNAVAILABLE)
+    private var headroom = ThermalHeadroomReading(status = if (Build.VERSION.SDK_INT < 30) TemperatureReadStatus.NEEDS_NEWER_ANDROID else TemperatureReadStatus.UNAVAILABLE)
     fun rescanTemperatureSources() { rescanTemperatures.set(true) }
+    /** What does not depend on the window; see [HardwareDetails.display] for the screen it is on. */
     fun staticHardware(): List<Reading> = buildList {
         fun section(category: HardwareCategory, name: String, read: () -> List<Reading>) {
             try { addAll(read()) } catch (e: Exception) {
-                add(Reading("讀取狀態", null, name, CameraDetails.failure(e), category, name))
+                add(Reading("讀取狀態", null, name, "", category, name, Failures.reason(e)))
             }
         }
         section(HardwareCategory.DEVICE, "裝置與晶片") { DeviceDetails.read(context) }
         add(Reading("硬體平台", Build.HARDWARE.takeUnless { it.isBlank() || it.equals(Build.UNKNOWN, true) }, "Build.HARDWARE"))
         add(Reading("指令集", Build.SUPPORTED_ABIS.joinToString(), "Build.SUPPORTED_ABIS"))
         add(Reading("CPU 邏輯核心", Runtime.getRuntime().availableProcessors().toString(), "Runtime.availableProcessors"))
-        section(HardwareCategory.DISPLAY, "顯示資訊") { HardwareDetails.display(context) }
         section(HardwareCategory.MEMORY, "記憶體資訊") { HardwareDetails.memory(context) }
         section(HardwareCategory.DEVICE, "功能宣告") { HardwareDetails.features(context) }
         section(HardwareCategory.CAMERA, "相機資訊") { CameraDetails.read(context.getSystemService(CameraManager::class.java)) }
@@ -61,7 +62,8 @@ class HardwareRepository(private val context: Context) {
         section(HardwareCategory.AUDIO, "音訊資訊") { ConnectionDetails.audio(context) }
     }
 
-    fun sample(includeTemperatures: Boolean = false): Snapshot {
+    /** Looking for the files of the GPU takes a while; without [includeGpu] nothing is known about it. */
+    fun sample(includeTemperatures: Boolean = false, includeGpu: Boolean = true): Snapshot {
         if (includeTemperatures && rescanTemperatures.compareAndSet(true, false)) {
             thermals = ThermalProbe(files = temperatureFiles, model = Build.MODEL, platformMetadata = thermalPlatform)
             hwmon = HwmonProbe(files = temperatureFiles, model = Build.MODEL)
@@ -85,11 +87,7 @@ class HardwareRepository(private val context: Context) {
         val memory = ByteUsage.of(mi.totalMem - mi.availMem, mi.totalMem)
         val storage = ByteUsage.of(fs.totalBytes - fs.availableBytes, fs.totalBytes)
         val percent = if (level != null && scale != null && scale > 0 && level in 0..scale) (level.toLong() * 100 / scale).toInt() else null
-        fun readKHz(path: String): Long? = runCatching { File(path).readText().trim().toLong() }.getOrNull()?.takeIf { it > 0 }
-        val cores = (0 until Runtime.getRuntime().availableProcessors().coerceAtMost(32)).map { cpu ->
-            val base = "/sys/devices/system/cpu/cpu$cpu/cpufreq"
-            CpuCoreSample(cpu, readKHz("$base/scaling_cur_freq"), readKHz("$base/cpuinfo_max_freq"))
-        }
+        val cores = cpuCores(temperatureFiles, Runtime.getRuntime().availableProcessors().coerceAtMost(32))
         val thermalAt = System.currentTimeMillis()
         val headroomElapsed = SystemClock.elapsedRealtime()
         if (Build.VERSION.SDK_INT >= 30 && includeTemperatures && headroomElapsed - lastHeadroomAttempt >= 15_000L) {
@@ -106,7 +104,7 @@ class HardwareRepository(private val context: Context) {
             SystemThermalReading(level, if (level in 0..6) TemperatureReadStatus.OK else TemperatureReadStatus.UNAVAILABLE, thermalAt)
         } catch (_: UnsupportedOperationException) { SystemThermalReading(status = TemperatureReadStatus.UNSUPPORTED, atMs = thermalAt) }
         catch (_: Exception) { SystemThermalReading(status = TemperatureReadStatus.UNAVAILABLE, atMs = thermalAt) }
-        else SystemThermalReading(status = TemperatureReadStatus.UNSUPPORTED, atMs = thermalAt)
+        else SystemThermalReading(status = TemperatureReadStatus.NEEDS_NEWER_ANDROID, atMs = thermalAt)
         val temperatureReadings = listOf(batteryTemperatureReading) + if (includeTemperatures) {
             val sampleAt = System.currentTimeMillis()
             thermals.sample(sampleAt) + hwmon.sample(sampleAt)
@@ -127,19 +125,19 @@ class HardwareRepository(private val context: Context) {
             BatteryManager.BATTERY_STATUS_NOT_CHARGING -> "未充電"
             else -> null
         }
-        if (rescanGpu.compareAndSet(true, false)) gpuMonitor.reset()
-        val gpu = gpuMonitor.sample(System.currentTimeMillis())
+        if (includeGpu && rescanGpu.compareAndSet(true, false)) gpuMonitor.reset()
+        val gpu = if (includeGpu) gpuMonitor.sample(System.currentTimeMillis()) else GpuSnapshot()
         val live = buildList {
-            addAll(gpu.readings(gpu.atMs!!))
+            gpu.atMs?.let { addAll(gpu.readings(it) { at -> readingTime(at, AppDisplayPreferences.language(context)) }) }
             add(Reading("RAM 使用 / 總量", memory?.let { "${gib(it.used)} / ${gib(it.total)}" }, "ActivityManager.MemoryInfo", "系統使用量，含快取", HardwareCategory.MEMORY, "RAM 即時用量"))
             add(Reading("資料分割區可用 / 總量", storage?.let { "${gib(it.available)} / ${gib(it.total)}" }, "StatFs · App 所在分割區", "非整台手機的實體快閃容量", HardwareCategory.MEMORY, "儲存空間"))
             add(Reading("RAM 可用", gib(mi.availMem), "ActivityManager.MemoryInfo.availMem", "可用系統 RAM，包含可回收部分。", HardwareCategory.MEMORY, "RAM 即時用量"))
             add(Reading("RAM 記憶體壓力", if (mi.lowMemory) "系統回報偏低" else "未回報偏低", "ActivityManager.MemoryInfo.lowMemory", "系統記憶體壓力旗標。", HardwareCategory.MEMORY, "RAM 即時用量"))
             add(Reading("RAM 低記憶體門檻", gib(mi.threshold), "ActivityManager.MemoryInfo.threshold", "系統低記憶體判定門檻，不是剩餘量。", HardwareCategory.MEMORY, "RAM 即時用量"))
-            add(Reading("開機經過時間", "${SystemClock.elapsedRealtime() / 1000 / 60} 分鐘", "SystemClock.elapsedRealtime · 含休眠"))
+            add(Reading("已開機", DisplayFormat.duration(SystemClock.elapsedRealtime()), "SystemClock.elapsedRealtime · 含休眠"))
             cores.forEach { core ->
                 val path = "/sys/devices/system/cpu/cpu${core.index}/cpufreq/scaling_cur_freq"
-                add(Reading("CPU ${core.index} 當前頻率", core.currentKHz?.let { "${it / 1000} MHz" }, path, "可選唯讀來源；休眠核心或 SELinux 限制時未知"))
+                add(Reading("CPU ${core.index} 當前頻率", core.currentKHz?.let { "${it / 1000} MHz" }, path, "核心休眠時，可能暫時沒有讀值。", status = core.status))
             }
         }
         val rawCurrent = property(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
@@ -159,17 +157,19 @@ class HardwareRepository(private val context: Context) {
             Reading("充放電狀態", status, "ACTION_BATTERY_CHANGED · status"),
             Reading("電源來源", when (extra(BatteryManager.EXTRA_PLUGGED)) { 0 -> "未接電源"; 1 -> "AC"; 2 -> "USB"; 4 -> "無線充電"; 8 -> "底座"; else -> null }, "ACTION_BATTERY_CHANGED · plugged"),
             Reading("電池溫度", temperature?.let { String.format(Locale.ROOT, "%.1f °C", it) }, "ACTION_BATTERY_CHANGED · temperature / 10"),
-            Reading(if (effectiveVoltage.second) "電壓 · 估算" else "電壓", effectiveVoltage.first?.let { "$it mV" },
+            Reading(if (effectiveVoltage.second) "電壓 · 估算" else "電壓", effectiveVoltage.first?.let(DisplayFormat::voltage),
                 if (effectiveVoltage.second) "BatteryManager.ENERGY_COUNTER / CHARGE_COUNTER" else "ACTION_BATTERY_CHANGED · voltage",
                 if (effectiveVoltage.second) "剩餘能量與剩餘電荷比，非瞬時實測電壓；不依電量百分比猜測。" else "Android 電池廣播回報。"),
-            Reading("瞬時電流", adjustedCurrent?.let { "${it / 1000.0} mA" }, "BatteryManager.CURRENT_NOW · µA → mA",
-                if (batteryOptions.invertCurrent) "使用者已反轉正負；原始值 $rawCurrent µA，僅更改顯示與功率方向。" else "正值代表流入，負值代表流出；原始值 $rawCurrent µA。"),
-            Reading("剩餘電荷", usableCharge?.let { "${it / 1000.0} mAh" },
-                "BatteryManager.CHARGE_COUNTER", "目前剩餘電荷，不是滿充容量；數值疑似百分比或單位異常時隱藏。原始值 ${rawCharge ?: "未知"} µAh。"),
-            Reading("雙電芯 · 每芯條件電壓", BatteryElectricalInterpretation.perCellMilliVolts(effectiveVoltage.first, batteryOptions.dualCell)?.let { "$it mV" },
-                "電池電壓 ÷ 2", "僅在來源電壓 6–10 V 且手動開啟雙電芯模式時顯示；假設為兩芯串聯，不代表接線已確認。"),
+            Reading("瞬時電流", adjustedCurrent?.let(DisplayFormat::current), "BatteryManager.CURRENT_NOW · µA → mA",
+                if (rawCurrent == null) "" else if (batteryOptions.invertCurrent) "使用者已反轉正負；原始值 $rawCurrent µA，僅更改顯示與功率方向。" else "正值代表流入，負值代表流出；原始值 $rawCurrent µA。"),
+            // A value that looks like a percentage is hidden, but the page says that there was one.
+            Reading("剩餘電荷", usableCharge?.let { DisplayFormat.charge(it.toLong()) },
+                "BatteryManager.CHARGE_COUNTER", if (rawCharge == null) "" else "目前剩餘電荷，不是滿充容量；數值疑似百分比或單位異常時隱藏。原始值 $rawCharge µAh。",
+                status = if (rawCharge != null && rawCharge != 0) TemperatureReadStatus.UNIT_UNCONFIRMED else null),
+            Reading("雙電芯 · 每芯條件電壓", BatteryElectricalInterpretation.perCellMilliVolts(effectiveVoltage.first, batteryOptions.dualCell)?.let(DisplayFormat::voltage),
+                "電池電壓 ÷ 2", "電壓在 6–10 V 時自動顯示，可在「電池讀值校正」中關閉；假設為兩芯串聯，不代表接線已確認。"),
             Reading("電池狀態", health, "ACTION_BATTERY_CHANGED · health", "良好不代表容量健康度為 100%"),
-            BatteryPresentation.cycleCount(if (Build.VERSION.SDK_INT >= 34) extra(BatteryManager.EXTRA_CYCLE_COUNT) else null)
+            BatteryPresentation.cycleCount(if (Build.VERSION.SDK_INT >= 34) extra(BatteryManager.EXTRA_CYCLE_COUNT) else null, Build.VERSION.SDK_INT)
         ), memory?.fraction, temperature,
             LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")),
             memory, storage, cores, percent, System.currentTimeMillis(), temperatureReadings, thermal.copy(headroom = headroom), includeTemperatures,
@@ -179,4 +179,19 @@ class HardwareRepository(private val context: Context) {
                 batteryOptions.dualCell, batteryOptions.estimateVoltage), gpu)
     }
     private fun gib(bytes: Long) = String.format(Locale.ROOT, "%.2f GiB", bytes / 1073741824.0)
+
+    internal companion object {
+        fun cpuCores(files: TemperatureFiles, count: Int): List<CpuCoreSample> {
+            val cores = (0 until count).map { cpu ->
+                val base = "/sys/devices/system/cpu/cpu$cpu/cpufreq"
+                val current = files.read("$base/scaling_cur_freq")
+                CpuCoreSample(cpu, CpuCoreSample.validKHz(current.raw?.toLongOrNull()),
+                    CpuCoreSample.validKHz(files.read("$base/cpuinfo_max_freq").raw?.toLongOrNull()), current.status)
+            }
+            // The kernel removes the file of a sleeping core, or it holds a placeholder. When other cores answer, this phone does offer the value.
+            if (cores.none { it.currentKHz != null }) return cores
+            val asleep = setOf(TemperatureReadStatus.NOT_FOUND, TemperatureReadStatus.OK)
+            return cores.map { if (it.currentKHz == null && it.status in asleep) it.copy(status = TemperatureReadStatus.NO_DATA) else it }
+        }
+    }
 }

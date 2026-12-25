@@ -1,0 +1,17 @@
+{
+  "reviewed_models": 27,
+  "phones": 19,
+  "tablets": 8,
+  "exact_soc_imported": 13,
+  "soc_known_in_export": 15,
+  "gpu_known_in_export": 15,
+  "release_year_known": 14,
+  "codename_confirmed": 2,
+  "unresolved_shared_models": [
+    "BSM4",
+    "SHARK KLE-A0",
+    "SHARK KSR-A0",
+    "SHARK PAR-A0",
+    "SHARK PRS-A0"
+  ]
+}

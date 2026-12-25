@@ -1,0 +1,8 @@
+<!-- Nothing but the sample time before the refresh button. Where that is too long for one line the time of day stands below, as far as the button's end. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_header"
+    android:layout_width="match_parent" android:layout_height="wrap_content">
+    <TextView android:id="@+id/widget_updated" style="@style/WidgetText.OnLight.Faint" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" android:layout_gravity="top|end" />
+    <TextView android:id="@+id/widget_updated_time" style="@style/WidgetText.OnLight.Faint" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" android:layout_gravity="top|end" android:importantForAccessibility="no" android:visibility="gone" />
+</FrameLayout>

@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.Toolbox" parent="Theme.Toolbox.Dark" />
+</resources>

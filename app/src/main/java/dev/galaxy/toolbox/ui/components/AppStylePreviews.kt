@@ -1,7 +1,6 @@
 package dev.galaxy.toolbox.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -14,10 +13,10 @@ import androidx.compose.ui.unit.dp
         val pages = listOf("總覽", "硬體", "電池", "更新", "檢測")
         val motion = rememberNavigationMotion(0, pages.size)
         AppScaffold(pages, 0, {}, backdrops.controls, motion, true,
-            rememberLazyListState(), {}, {}) { padding ->
+            rememberPageScroll(), {}, {}) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                AppLargeTitle("總覽", rememberLazyListState())
+                AppLargeTitle("總覽", rememberPageScroll())
                 AppCard {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         AppListItem("目前裝置", supporting = "Galaxy S26 Ultra")

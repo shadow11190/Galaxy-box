@@ -49,7 +49,7 @@ class HwmonProbe(
         fun add(node: Node) { if (result.size < 256 && seen.add(files.canonical(node.path))) result.add(node) }
         roots.forEach { root ->
             val listing = files.list(root.path)
-            if (listing.status != TemperatureReadStatus.OK) errors.add(diagnostic(root.path, listing.status, atMs, listing.detail))
+            if (listing.status != TemperatureReadStatus.OK) errors.add(diagnostic(root.path, listing.status, atMs, listing.failure))
             val listed = listing.paths.filter { Regex("hwmon\\d+").matches(File(it).name) }
             val chips = if (listed.isEmpty()) (0 until 32).map { File(root, "hwmon$it").path } else listed.take(64)
             chips.forEach { chip ->
@@ -57,7 +57,7 @@ class HwmonProbe(
                     val name = files.read(File(directory, "name").path).raw ?: files.read(File(chip, "name").path).raw
                     val inputsListed = files.list(directory).paths.filter { Regex("temp[1-9]\\d*_input").matches(File(it).name) }
                     val inputs = if (inputsListed.isEmpty() && name != null) (1..16).map { File(directory, "temp${it}_input").path } else inputsListed.take(64)
-                    val metadata by lazy { files.metadata(directory) + ("探索時間 epoch ms" to atMs.toString()) }
+                    val metadata by lazy { files.metadata(directory) + (TemperatureDescriptor.DISCOVERED_AT to atMs.toString()) }
                     inputs.sorted().forEach inputLoop@ { input ->
                         if (result.size >= 256) return@inputLoop
                         val value = files.read(input)

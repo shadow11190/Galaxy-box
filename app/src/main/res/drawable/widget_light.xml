@@ -1,0 +1,61 @@
+<!-- The light on the edge of the glass, for a corner or all around; widget_glass_panel.xml lets only one corner of it show. A thin line lies on a glow
+     that gets weaker inwards in small steps: a home screen that cuts the corners in its own way takes a little of a soft light away and never
+     leaves pieces of a bright line behind. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+            <stroke android:width="@dimen/widget_light_width_7" android:color="@color/widget_light_glow" />
+            <corners android:radius="@dimen/widget_corner_radius" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+            <stroke android:width="@dimen/widget_light_width_6" android:color="@color/widget_light_glow" />
+            <corners android:radius="@dimen/widget_corner_radius" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+            <stroke android:width="@dimen/widget_light_width_5" android:color="@color/widget_light_glow" />
+            <corners android:radius="@dimen/widget_corner_radius" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+            <stroke android:width="@dimen/widget_light_width_4" android:color="@color/widget_light_glow" />
+            <corners android:radius="@dimen/widget_corner_radius" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+            <stroke android:width="@dimen/widget_light_width_3" android:color="@color/widget_light_glow" />
+            <corners android:radius="@dimen/widget_corner_radius" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+            <stroke android:width="@dimen/widget_light_width_2" android:color="@color/widget_light_glow" />
+            <corners android:radius="@dimen/widget_corner_radius" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+            <stroke android:width="@dimen/widget_light_width_1" android:color="@color/widget_light_glow" />
+            <corners android:radius="@dimen/widget_corner_radius" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+            <stroke android:width="@dimen/widget_edge_width" android:color="@color/widget_light_line" />
+            <corners android:radius="@dimen/widget_corner_radius" />
+        </shape>
+    </item>
+</layer-list>

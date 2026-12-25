@@ -1,8 +1,28 @@
-<resources>
-    <style name="Theme.Toolbox" parent="android:style/Theme.Material.NoActionBar">
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- The system draws the starting window from these themes. Theme.Toolbox has the brightness of the system, see
+         values-night. The other two belong to a theme chosen in the settings; Android remembers them by name. -->
+    <style name="Theme.Toolbox" parent="Theme.Toolbox.Light" />
+    <style name="Theme.Toolbox.Light" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@color/window_background_light</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <style name="Theme.Toolbox.Dark" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@color/window_background_dark</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:statusBarColor">#0C1424</item>
-        <item name="android:navigationBarColor">#0C1424</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <!-- Widget settings: the real wallpaper stays visible behind the preview. -->
+    <style name="Theme.Toolbox.Wallpaper">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
     </style>
 </resources>

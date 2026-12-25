@@ -63,7 +63,19 @@ class ChargingNotificationTest {
     @Test fun lowImportanceChannelAndIdleIntervalsAvoidHighRateBackgroundPolling() {
         val c = ApplicationProvider.getApplicationContext<Context>(); ChargingNotification.createChannel(c)
         assertEquals(NotificationManager.IMPORTANCE_LOW, c.getSystemService(NotificationManager::class.java).getNotificationChannel(ChargingNotification.CHANNEL).importance)
-        assertEquals(5000L, ChargingNotification.interval(true, true)); assertEquals(30000L, ChargingNotification.interval(true, false)); assertEquals(60000L, ChargingNotification.interval(false, true))
+        assertEquals(5000L, ChargingNotification.interval(true, true)); assertEquals(60000L, ChargingNotification.interval(false, true))
+        assertNull("nobody sees it while the screen is off", ChargingNotification.interval(true, false)); assertNull(ChargingNotification.interval(false, false))
+    }
+    @Test fun powerFromAnEstimatedVoltageSaysSo() {
+        val context = ApplicationProvider.getApplicationContext<Context>(); val estimated = reading().copy(voltageEstimated = true)
+        assertEquals("約 +8.0 W（估算）", estimated.powerText(1000))
+        assertEquals("電池淨功率 約 +8.0 W（估算）", ChargingNotification.content(estimated, 1000))
+        context.getSharedPreferences("display", 0).edit().putString("language", "en").commit()
+        dev.galaxy.toolbox.ui.AppText.install(context)
+        assertEquals("Battery net power ≈ +8.0 W (estimated)",
+            ChargingNotification.build(context, estimated, 1000).extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        val panel = dev.galaxy.toolbox.monitor.MonitorReadings(estimated.wattsText!!, "31.0 °C", "—", "—")
+        assertEquals("Net battery power  ≈\u00a0+8.0\u00a0W\u00a0(estimated)", panel.floatingText(context).lineSequence().first())
     }
     @Test fun serviceIsOptInAndStopActionDoesNotStartMonitoring() {
         val c = ApplicationProvider.getApplicationContext<Context>(); ChargingNotification.turnOffPreference(c)

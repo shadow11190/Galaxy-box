@@ -8,7 +8,9 @@ from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
 REF=Path(sys.argv[1]); ASSETS=ROOT/'app/src/main/assets'; DATA=ROOT/'catalog'
-DATA.mkdir(exist_ok=True)
+# Only tables the app opens belong in ASSETS. Tables kept for review go to GENERATED and are not packed into the app.
+GENERATED=DATA/'generated'
+GENERATED.mkdir(parents=True,exist_ok=True)
 REV='56a157866af6232edf646ae0f3e1b300e509c8e5'
 GOOGLE='https://storage.googleapis.com/play_public/supported_devices.csv'
 WIKI=f'https://github.com/LineageOS/lineage_wiki/blob/{REV}/_data/devices/'
@@ -113,8 +115,8 @@ for name,p in sorted(processors.items()):
     p['aliases'].add(name)
     rows.append('\t'.join([name,vendor,p['process'],p['cpu'],'|'.join(sorted(p['aliases'])),'|'.join(source_ids[s] for s in sorted(p['sources']))]))
 header='# name\tvendor\tprocess\tcpu\taliases\tsourceIds\n'
-(ASSETS/'processors.tsv').write_text(header+'\n'.join(rows)+'\n',encoding='utf-8')
-(ASSETS/'processor-sources.json').write_text(json.dumps({v:k for k,v in source_ids.items()},ensure_ascii=False,indent=2),encoding='utf-8')
+(GENERATED/'processors.tsv').write_text(header+'\n'.join(rows)+'\n',encoding='utf-8')
+(GENERATED/'processor-sources.json').write_text(json.dumps({v:k for k,v in source_ids.items()},ensure_ascii=False,indent=2),encoding='utf-8')
 # A separate chipset-to-GPU table must never replace the live GL renderer.
 gpu_specs=list(csv.DictReader((DATA/'gpu-specs-curated.tsv').open(encoding='utf-8'),delimiter='\t'))
 assert len({r['soc'] for r in gpu_specs})==len(gpu_specs)
@@ -145,7 +147,7 @@ with (DATA/'cpu-details-curated.tsv').open(encoding='utf-8') as f:
             if value:cpu_specs[r['name']][key]=value.replace('|','\n')
 cpu_cols=['name','generation','layout','cores','architecture','referenceClock','cache','source']
 cpu_rows=['\t'.join(cpu_specs[name][key].replace('\n','|') for key in cpu_cols) for name in sorted(cpu_specs)]
-(ASSETS/'cpu-details.tsv').write_text('\t'.join(cpu_cols)+'\n'+'\n'.join(cpu_rows)+'\n',encoding='utf-8')
+(GENERATED/'cpu-details.tsv').write_text('\t'.join(cpu_cols)+'\n'+'\n'.join(cpu_rows)+'\n',encoding='utf-8')
 (ROOT/'app/src/main/java/dev/galaxy/toolbox/data/CpuSpecData.kt').write_text('package dev.galaxy.toolbox.data\n\n/** Generated offline; edit catalog/cpu-details-curated.tsv. */\ninternal object CpuSpecData {\n val rows = listOf(\n'+',\n'.join('  '+quoted(r) for r in cpu_rows)+'\n )\n}\n',encoding='utf-8')
 (DATA/'cpu-detail-coverage.json').write_text(json.dumps({'processorNames':len(cpu_specs),'reviewedDetailRecords':len(list(csv.DictReader((DATA/'cpu-details-curated.tsv').open(encoding='utf-8'),delimiter='\t'))),
     'withCpuDetail':sum(bool(r['layout']) for r in cpu_specs.values()),'withCoreCount':sum(bool(r['cores']) for r in cpu_specs.values()),
@@ -221,23 +223,23 @@ phone_processor_usage=collections.defaultdict(lambda:{'years':set(),'sources':se
 for brand,model,code,name,soc,year,source in verified_phones:
     phone_processor_usage[soc]['years'].add(int(year))
     phone_processor_usage[soc]['sources'].add(source)
-(ASSETS/'processor-phone-usage-2018plus.tsv').write_text('# processor\tfirstVerifiedPhoneYear\tlastVerifiedPhoneYear\tsource\n'+
+(GENERATED/'processor-phone-usage-2018plus.tsv').write_text('# processor\tfirstVerifiedPhoneYear\tlastVerifiedPhoneYear\tsource\n'+
     '\n'.join('\t'.join([soc,str(min(fact['years'])),str(max(fact['years'])),'|'.join(sorted(fact['sources']))])
       for soc,fact in sorted(phone_processor_usage.items()))+'\n',encoding='utf-8')
 processor_usage=collections.defaultdict(lambda:{'years':set(),'sources':set()})
 for brand,model,code,name,soc,year,source in verified_devices:
     processor_usage[soc]['years'].add(int(year))
     processor_usage[soc]['sources'].add(source)
-(ASSETS/'processor-device-usage-2018plus.tsv').write_text('# processor\tfirstVerifiedDeviceYear\tlastVerifiedDeviceYear\tsource\n'+
+(GENERATED/'processor-device-usage-2018plus.tsv').write_text('# processor\tfirstVerifiedDeviceYear\tlastVerifiedDeviceYear\tsource\n'+
     '\n'.join('\t'.join([soc,str(min(fact['years'])),str(max(fact['years'])),'|'.join(sorted(fact['sources']))])
       for soc,fact in sorted(processor_usage.items()))+'\n',encoding='utf-8')
-(ASSETS/'device-classifications.tsv').write_text('# brand\tmodel\tdevice\ttype\treleaseYear\tsource\n'+
+(GENERATED/'device-classifications.tsv').write_text('# brand\tmodel\tdevice\ttype\treleaseYear\tsource\n'+
     '\n'.join('\t'.join(row) for row in classifications)+'\n',encoding='utf-8')
-(ASSETS/'verified-phones-2018plus.tsv').write_text('# brand\tmodel\tdevice\tname\tsoc\treleaseYear\tsource\n'+
+(GENERATED/'verified-phones-2018plus.tsv').write_text('# brand\tmodel\tdevice\tname\tsoc\treleaseYear\tsource\n'+
     '\n'.join('\t'.join(row) for row in verified_phones)+'\n',encoding='utf-8')
-(ASSETS/'verified-tablets-2018plus.tsv').write_text('# brand\tmodel\tdevice\tname\tsoc\treleaseYear\tsource\n'+
+(GENERATED/'verified-tablets-2018plus.tsv').write_text('# brand\tmodel\tdevice\tname\tsoc\treleaseYear\tsource\n'+
     '\n'.join('\t'.join(row) for row in verified_tablets)+'\n',encoding='utf-8')
-(ASSETS/'samsung-device-names.tsv').write_text('# model\tdevice\tname\n'+'\n'.join('\t'.join(r[1:]) for r in sorted(devices) if r[0].lower()=='samsung')+'\n',encoding='utf-8')
+(GENERATED/'samsung-device-names.tsv').write_text('# model\tdevice\tname\n'+'\n'.join('\t'.join(r[1:]) for r in sorted(devices) if r[0].lower()=='samsung')+'\n',encoding='utf-8')
 
 with (DATA/'samsung-variants-curated.tsv').open(encoding='utf-8') as f:
     for r in csv.DictReader((x for x in f if not x.startswith('#')),delimiter='\t'):
@@ -322,8 +324,7 @@ vendor_verified=collections.Counter(soc.split(' ',1)[0] for soc in phone_process
 (DATA/'processor-spec-gaps.tsv').write_text('# name\tmissing\tsources\n'+'\n'.join('\t'.join([name,
     '|'.join(k for k in ('process','cpu') if not p[k]),' | '.join(sorted(p['sources']))])
     for name,p in sorted(processors.items()) if not p['process'] or not p['cpu'])+'\n',encoding='utf-8')
-(ASSETS/'hardware-catalog-coverage.json').write_text(json.dumps(coverage,ensure_ascii=False,indent=2),encoding='utf-8')
 (DATA/'coverage.json').write_text(json.dumps(coverage,ensure_ascii=False,indent=2),encoding='utf-8')
-(ASSETS/'device-catalog-source.json').write_text(json.dumps({'source':GOOGLE,'retrieved':coverage['retrieved'],'sha256':coverage['googleSha256'],'rows':coverage['deviceRows'],'samsungRows':coverage['samsungRows'],'description':'Exact brand/model/device marketing-name facts. No processor, memory, radio or current CSC is inferred from marketing name. Regional SKUs remain separate.'},ensure_ascii=False,indent=2),encoding='utf-8')
+(GENERATED/'device-catalog-source.json').write_text(json.dumps({'source':GOOGLE,'retrieved':coverage['retrieved'],'sha256':coverage['googleSha256'],'rows':coverage['deviceRows'],'samsungRows':coverage['samsungRows'],'description':'Exact brand/model/device marketing-name facts. No processor, memory, radio or current CSC is inferred from marketing name. Regional SKUs remain separate.'},ensure_ascii=False,indent=2),encoding='utf-8')
 (ASSETS/'licenses/LineageOS-wiki-MIT.txt').write_bytes((REF/'lineage_wiki/licenses/LICENSE').read_bytes())
 print(json.dumps({k:v for k,v in coverage.items() if k not in ['byBrand','limits']},indent=2))

@@ -1,8 +1,13 @@
 package dev.galaxy.toolbox.ui
 
 import android.content.Context
+import androidx.core.text.util.LocalePreferences
 import androidx.compose.runtime.staticCompositionLocalOf
+import dev.galaxy.toolbox.model.TemperatureKind
+import dev.galaxy.toolbox.model.TemperatureReadStatus
 import org.json.JSONObject
+import java.io.FileNotFoundException
+import java.io.InputStream
 import java.util.Locale
 
 internal enum class AppLanguage(val key: String, val title: String) {
@@ -20,7 +25,20 @@ internal enum class AppLanguage(val key: String, val title: String) {
 
 internal enum class TemperatureDisplayUnit(val key: String, val title: String) {
     CELSIUS("c", "攝氏 °C"), FAHRENHEIT("f", "華氏 °F");
-    companion object { fun from(key: String?) = entries.firstOrNull { it.key == key } ?: CELSIUS }
+    companion object {
+        fun from(key: String?) = entries.firstOrNull { it.key == key } ?: regional()
+
+        /** Asking Android takes a while, and the monitor needs the unit every second. */
+        @Volatile private var known: Pair<Locale, TemperatureDisplayUnit>? = null
+
+        /** What people are used to where they live, or what they chose for all apps in the regional preferences of Android. */
+        private fun regional(): TemperatureDisplayUnit {
+            val locale = Locale.getDefault(Locale.Category.FORMAT)
+            known?.let { (region, unit) -> if (region == locale) return unit }
+            val fahrenheit = runCatching { LocalePreferences.getTemperatureUnit(locale) }.getOrNull() == LocalePreferences.TemperatureUnit.FAHRENHEIT
+            return (if (fahrenheit) FAHRENHEIT else CELSIUS).also { known = locale to it }
+        }
+    }
 }
 
 internal val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.ZH_TW }
@@ -34,38 +52,80 @@ internal object AppDisplayPreferences {
 
 /** Translation is applied at the shared text boundary; diagnostic raw values stay untouched. */
 internal object AppText {
-    @Volatile private var installedEnglish: Map<String, String> = emptyMap()
-    @Volatile private var installedSimplified: Map<String, String> = emptyMap()
-    @Volatile private var simplifiedCharacters: Map<String, String> = emptyMap()
-
-    /** Call once before the first screen is composed; files contain only presentation text. */
-    fun install(context: Context) {
-        fun read(name: String): Map<String, String> = runCatching {
-            val json = context.assets.open("i18n/$name.json").bufferedReader().use { JSONObject(it.readText()) }
+    /**
+     * The files of the languages. A language is read when its first text is needed, by whichever thread comes first. The
+     * others wait for it, so nobody ever gets a text that is not translated yet. Traditional Chinese needs no file.
+     */
+    private class Dictionaries(private val open: (String) -> InputStream) {
+        private fun read(name: String): Map<String, String> = runCatching {
+            val json = JSONObject(open(name).bufferedReader().use { it.readText() })
             json.keys().asSequence().associateWith { json.getString(it) }
         }.getOrDefault(emptyMap())
-        installedEnglish = read("en-generated") + read("en")
-        installedSimplified = read("zh-CN-generated") + read("zh-CN")
-        simplifiedCharacters = read("zh-CN-chars")
-        synchronized(simplifiedCache) { simplifiedCache.clear() }
+        val english by lazy { read("en-generated") + read("en") }
+        val simplified by lazy { read("zh-CN-generated") + read("zh-CN") }
+        val simplifiedCharacters by lazy { read("zh-CN-chars") }
+        val recentEnglish = RecentTexts()
+        val recentSimplified = RecentTexts()
     }
 
-    private val simplifiedCache = object : LinkedHashMap<String, String>(256, .75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 512
+    /** A few values change all the time. All other texts on a screen are the same as a moment ago. */
+    private class RecentTexts {
+        private val texts = object : LinkedHashMap<String, String>(256, .75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 512
+        }
+        fun get(text: String, translate: () -> String): String = synchronized(texts) { texts[text] }
+            ?: translate().also { synchronized(texts) { texts[text] = it } }
     }
+
+    @Volatile private var dictionaries = Dictionaries { throw FileNotFoundException(it) }
+
+    /** Call once before the first text is needed. Nothing is read here; the files contain only presentation text. */
+    fun install(context: Context) {
+        val assets = context.assets
+        install { name -> assets.open("i18n/$name.json") }
+    }
+    internal fun install(open: (name: String) -> InputStream) { dictionaries = Dictionaries(open) }
+
+    /**
+     * Reads what [language] needs before a screen has to wait for it. Takes a moment, so it is not for the main thread.
+     * False if something is missing.
+     */
+    fun prepare(language: AppLanguage): Boolean {
+        val files = dictionaries
+        return when (language) {
+            AppLanguage.ZH_TW -> true
+            AppLanguage.ZH_CN -> files.simplified.isNotEmpty() && files.simplifiedCharacters.isNotEmpty()
+            AppLanguage.EN -> files.english.isNotEmpty() && sentences.isNotEmpty()
+        }
+    }
+
     private val simplifiedPhrases = mapOf(
         "設定" to "设置", "自訂背景" to "自定义背景", "背景組合" to "背景预设",
         "簡約風格" to "简约风格",
         "儲存目前組合" to "保存当前预设", "套用" to "应用", "匯入" to "导入",
         "選擇圖片" to "选择图片", "跳過裁切" to "使用原图", "電池溫度" to "电池温度",
     )
-    private fun mainlandTerms(text: String): String = text
-        .replace("记忆体", "内存")
-        .replace("储存", "存储")
-        .replace("资料", "数据")
-        .replace("韧体", "固件")
-        .replace("萤幕", "屏幕")
-        .replace("小工具", "小组件")
+    /** Words that differ in mainland China, applied one after the other: a longer word stands before the shorter one it contains. */
+    private val mainlandWords = listOf(
+        "识别字串" to "标识字符串", "中断连线" to "断开连接", "中断蓝牙" to "断开蓝牙", "中继资料" to "元数据", "数据机" to "调制解调器", "使用情况存取" to "使用情况访问权限", "快闪记忆体" to "闪存",
+        "快闪" to "闪存", "记忆体" to "内存", "资料夹" to "文件夹", "资料分割区" to "数据分区", "资料遗失" to "数据丢失", "资料" to "数据", "韧体" to "固件", "全萤幕" to "全屏", "萤幕" to "屏幕",
+        "桌面小工具" to "桌面小组件", "小工具" to "小组件", "储存空间" to "存储空间", "实体储存" to "物理存储", "与储存" to "与存储", "储存" to "保存", "使用者介面" to "用户界面", "介面风格" to "界面风格",
+        "介面设计" to "界面设计", "介面可选" to "界面可选", "核心介面" to "内核接口", "核心版本" to "内核版本", "核心公开" to "内核公开", "核心计数器" to "内核计数器", "介面" to "接口", "预设背景" to "默认背景",
+        "预设网路" to "默认网络", "预设关闭" to "默认关闭", "预设值" to "默认值", "硬体" to "硬件", "软体" to "软件", "程式码" to "代码", "程式" to "程序", "网际网路" to "互联网",
+        "行动网路" to "移动网络", "行动数据" to "移动数据", "行动通讯" to "移动通信", "网路" to "网络", "通讯" to "通信", "资讯" to "信息", "数位讯号" to "数字信号", "讯号" to "信号", "讯息" to "消息",
+        "数位变焦" to "数码变焦", "数位静音" to "数字静音", "数位输出" to "数字输出", "浮动视窗" to "悬浮窗", "浮动监控" to "悬浮监控", "视窗" to "窗口", "支援" to "支持", "连线" to "连接",
+        "解析度" to "分辨率", "更新率" to "刷新率", "电信商" to "运营商", "音讯" to "音频", "视讯" to "视频", "影片" to "视频", "相容" to "兼容", "晶片" to "芯片", "位元组" to "字节",
+        "位元深度" to "位深度", "位元率" to "码率", "位元数" to "位数", "执行位元" to "运行位数", "位元" to "位", "频宽" to "带宽", "选单" to "菜单", "栏位" to "字段", "侦测" to "检测",
+        "侦错" to "调试", "档案" to "文件", "汇出" to "导出", "汇入" to "导入", "重新整理" to "刷新", "触控笔" to "手写笔", "透过" to "通过", "图示" to "图标", "桌布" to "壁纸",
+        "时脉" to "频率", "快取" to "缓存", "效能" to "性能", "使用者" to "用户", "帐号" to "账号", "伴侣装置" to "配套设备", "装置" to "设备", "原厂设定" to "出厂设置", "设定" to "设置",
+        "自订" to "自定义", "感测" to "传感", "喇叭" to "扬声器", "状态列" to "状态栏", "导览列" to "导航栏", "导览" to "导航", "收合" to "收起", "纪录" to "记录", "拖曳" to "拖动",
+        "裁切" to "裁剪", "重设" to "重置", "唯读" to "只读", "逾时" to "超时", "取样" to "采样", "套用" to "应用", "载入" to "加载", "辨识" to "识别", "检视" to "查看", "套件名称" to "包名",
+        "签章" to "签名", "序号" to "序列号", "取得" to "获取", "作用中麦克风" to "使用中的麦克风", "作用中 CSC" to "当前 CSC", "主机板" to "主板", "飞航模式" to "飞行模式", "座标" to "坐标",
+        "即时" to "实时", "前景" to "前台", "宣告" to "声明", "帐单" to "账单", "原始码" to "原始代码", "回传" to "返回", "串流" to "流媒体", "录影" to "录像", "防手震" to "防抖",
+        "旗标" to "标志", "模组" to "模块", "位址" to "地址", "量测" to "测量", "扩充" to "扩展", "身分" to "身份", "分割画面" to "分屏", "内建" to "内置", "存取" to "访问", "读值" to "读数",
+        "字串" to "字符串", "语意" to "语义", "系统排程" to "系统调度", "识别字" to "标识符", "图样" to "图案",
+    )
+    private fun mainlandTerms(text: String): String = mainlandWords.fold(text) { done, (word, mainland) -> done.replace(word, mainland) }
     private val english = mapOf(
         "總覽" to "Overview", "硬體" to "Hardware", "電池" to "Battery", "更新" to "Updates", "檢測" to "Tests",
         "設定" to "Settings", "關於" to "About", "關於本應用" to "About this app", "關閉" to "Close", "取消" to "Cancel", "確認" to "Confirm",
@@ -100,11 +160,59 @@ internal object AppText {
         "自由比例" to "Free", "16:9" to "16:9", "16:10" to "16:10", "4:3" to "4:3", "1:1" to "1:1",
         "符合螢幕" to "Match screen", "縮放" to "Zoom", "旋轉" to "Rotate",
     )
-    private val dynamicEnglish: List<Pair<Regex, (MatchResult) -> String>> = listOf(
+    /**
+     * A text with changing parts. Every such text contains [fixed]. Looking for that takes far less time than the pattern
+     * does, and hardly any text gets past it that does not fit the pattern as well.
+     */
+    internal class Sentence(val fixed: String, pattern: Lazy<Regex>, private val english: (MatchResult) -> String) {
+        val pattern by pattern
+        fun translate(text: String): String? = if (fixed in text) pattern.matchEntire(text)?.let(english) else null
+    }
+    /** Only English needs them. The first one that fits counts. */
+    internal val sentences by lazy {
+        dynamicEnglish.map { (pattern, english) -> Sentence(fixedPart(pattern.pattern), lazyOf(pattern)) { it.wordsIn(english(it)) } } +
+            reviewedTemplates.map { (pattern, template) -> Sentence(fixedPart(pattern), lazy { Regex(pattern) }) { match ->
+                templateSlot.replace(template) { token -> translate(match.groupValues[token.groupValues[1].toInt()], AppLanguage.EN) }
+            } }
+    }
+
+    /** Most rules take over what they have found as it stands. That may be a Chinese word again, such as a missing value. */
+    private fun MatchResult.wordsIn(sentence: String): String =
+        if (sentence.none(::isHan)) sentence else groupValues.drop(1).filter { it.any(::isHan) }.distinct()
+            .fold(sentence) { done, part -> done.replace(part, translate(part, AppLanguage.EN)) }
+
+    /** The longest piece of plain text in everything that fits [pattern]. Empty if there is none, or in case of doubt. */
+    internal fun fixedPart(pattern: String): String {
+        var longest = ""
+        var piece = ""
+        fun end() { if (piece.length > longest.length) longest = piece; piece = "" }
+        var groups = 0
+        var i = 0
+        while (i < pattern.length) {
+            val c = pattern[i++]
+            when (c) {
+                '\\' -> {
+                    val escaped = pattern[i++]
+                    if (escaped in "dDsSwWbB") end() else if (escaped.isLetterOrDigit()) return "" else if (groups == 0) piece += escaped
+                }
+                '[' -> { end(); while (pattern[i] != ']') if (pattern[i] == '[') return "" else i += if (pattern[i] == '\\') 2 else 1; i++ }
+                '(' -> { if (pattern.startsWith("(?", i - 1) && !pattern.startsWith("(?:", i - 1)) return ""; end(); groups++ }
+                ')' -> groups--
+                // What stands before may be missing.
+                '?', '*', '{' -> { piece = piece.dropLast(1); end(); if (c == '{') i = pattern.indexOf('}', i) + 1 }
+                '+', '.', '^', '$' -> end()
+                '|' -> if (groups == 0) return ""
+                else -> if (groups == 0) piece += c
+            }
+        }
+        end()
+        return longest
+    }
+
+    private val dynamicEnglish: List<Pair<Regex, (MatchResult) -> String>> get() = listOf(
         Regex("^最早可讀紀錄：(.+)$") to { "Earliest available record: ${it.groupValues[1]}" },
         Regex("^(\\d+) 次（來源回報）$") to { "Reported cycles: ${it.groupValues[1]}" },
         Regex("^(\\d+)%（驅動回報）$") to { "${it.groupValues[1]}% (driver reported)" },
-        Regex("^取樣失敗：(.+)$") to { "Sampling failed: ${it.groupValues[1]}" },
         Regex("^原始值 (.+)$") to { "Raw value ${it.groupValues[1]}" },
         Regex("^(.+) · 系統熱壓力等級（不是 °C）$") to { "${translate(it.groupValues[1], AppLanguage.EN)} · System thermal status" },
         Regex("^(.+)，來源 cpuinfo_max_freq。頻率比例不是 CPU 使用率；休眠核心或系統限制時未知。$") to {
@@ -122,11 +230,9 @@ internal object AppText {
         Regex("^可用 (.+) GiB$") to { m: MatchResult -> "${m.groupValues[1]} GiB available" },
         Regex("^(\\d+) / (\\d+) 個核心可讀$") to { m: MatchResult -> "${m.groupValues[1]} / ${m.groupValues[2]} cores readable" },
         Regex("^(.+) · 前景每 2 秒取樣$") to { m: MatchResult -> "${m.groupValues[1]} · Samples every 2 s in foreground" },
-        Regex("^最小 (.+) · 最大 (.+)$") to { m: MatchResult -> "Min ${m.groupValues[1]} · Max ${m.groupValues[2]}" },
         Regex("^(.+) 副本$") to { m: MatchResult -> "${m.groupValues[1]} copy" },
-        Regex("^縱軸 0–100% · (\\d+) 筆$") to { m: MatchResult -> "Y-axis 0–100% · ${m.groupValues[1]} samples" },
         Regex("^已讀 (\\d+) MiB(.*)$") to { m: MatchResult -> "Read ${m.groupValues[1]} MiB${m.groupValues[2]}" },
-        Regex("^已取得 (\\d+) 項電池資料$") to { m: MatchResult -> "Found ${m.groupValues[1]} battery readings" },
+        Regex("^已取得 (\\d+) 項電池資料$") to { m: MatchResult -> "Battery readings found: ${m.groupValues[1]}" },
         Regex("^匯入時間 (.+)$") to { m: MatchResult -> "Imported ${m.groupValues[1]}" },
         Regex("^已辨識 SoC 來源 · (\\d+)$") to { m: MatchResult -> "Identified SoC sources · ${m.groupValues[1]}" },
         Regex("^其他來源 · 未確認為 SoC · (\\d+)$") to { m: MatchResult -> "Other sources · Not confirmed as SoC · ${m.groupValues[1]}" },
@@ -144,7 +250,7 @@ internal object AppText {
                 "放電中" to "Discharging", "未接電源" to "Unplugged", "已接電源" to "Plugged in", "充電狀態" to "Charging status")
             "${status[m.groupValues[1]]} · ${m.groupValues[2]}"
         },
-        Regex("^電池淨功率 (.+)$") to { m: MatchResult -> "Battery net power ${m.groupValues[1]}" },
+        Regex("^電池淨功率 (.+)$") to { m: MatchResult -> "Battery net power ${translate(m.groupValues[1], AppLanguage.EN)}" },
         Regex("^快照 (.+)$") to { m: MatchResult -> "Snapshot ${m.groupValues[1]}" },
         Regex("^系統目前仍使用 (.+)$") to { m: MatchResult -> "System is still using ${m.groupValues[1]}" },
         Regex("^編碼已選用；部分選項未套用。目前：(.+)$") to { m: MatchResult -> "Codec selected; some options were not applied. Current: ${m.groupValues[1]}" },
@@ -152,37 +258,34 @@ internal object AppText {
         Regex("^Android A2DP 回報 · (\\d+) 秒前$") to { m: MatchResult -> "Android A2DP report · ${m.groupValues[1]} s ago" },
         Regex("^系統媒體音量 (.+)$") to { m: MatchResult -> "System media volume ${m.groupValues[1]}" },
         Regex("^耳機電量（系統回報）(.+)$") to { m: MatchResult -> "Headset battery (system reported) ${m.groupValues[1]}" },
-        Regex("^系統未建立關聯：(.+)$") to { m: MatchResult -> "System did not establish a connection: ${m.groupValues[1]}" },
         Regex("^目前實際設定：(.+)$") to { m: MatchResult -> "Current effective settings: ${m.groupValues[1]}" },
-        Regex("^已送出 (.+) 音訊；請自行確認，不自動判定通過。$") to { m: MatchResult -> "Played ${m.groupValues[1]} audio. Check it yourself; the result is not judged automatically." },
-        Regex("^播放路徑：(.+) · (.+)；請自行確認。$") to { m: MatchResult -> "Playback route: ${m.groupValues[1]} · ${m.groupValues[2]}. Check it yourself." },
-        Regex("^無法播放（(.+)）$") to { m: MatchResult -> "Could not play (${m.groupValues[1]})" },
-        Regex("^播放 (.+)$") to { m: MatchResult -> "Play ${m.groupValues[1]}" },
-        Regex("^錄音讀取失敗 (.+)$") to { m: MatchResult -> "Recording read failed: ${m.groupValues[1]}" },
-        Regex("^無法取得麥克風訊號（(.+)）$") to { m: MatchResult -> "Could not capture microphone input (${m.groupValues[1]})" },
+        Regex("^已送出 (.+) 音訊；請自行確認，不自動判定通過。$") to { m: MatchResult -> "Test sound sent: ${translate(m.groupValues[1], AppLanguage.EN)}. Check it yourself; the result is not judged automatically." },
+        Regex("^播放路徑：(.+) · (.+)；請自行確認。$") to { m: MatchResult -> "Playback route: ${translate(m.groupValues[1], AppLanguage.EN)} · ${translate(m.groupValues[2], AppLanguage.EN)}. Check it yourself." },
+        Regex("^聲音不是從手機喇叭播出（(.+)）。請取下耳機或中斷藍牙後再試一次。$") to { m: MatchResult -> "The sound did not come from the phone speaker (${translate(m.groupValues[1], AppLanguage.EN)}). Unplug headphones or disconnect Bluetooth, then try again." },
+        Regex("^目前媒體音量 (\\d+)／(\\d+)$") to { m: MatchResult -> "Media volume ${m.groupValues[1]} / ${m.groupValues[2]}" },
+        Regex("^播放 (.+)$") to { m: MatchResult -> "Play ${translate(m.groupValues[1], AppLanguage.EN)}" },
         Regex("^取樣率：(.+) · 聲道：(.+)$") to { m: MatchResult -> "Sample rates: ${m.groupValues[1]} · Channels: ${m.groupValues[2]}" },
         Regex("^端點接受格式：(.+)$") to { m: MatchResult -> "Endpoint formats: ${m.groupValues[1]}" },
         Regex("^(.+) 品牌標誌$") to { m: MatchResult -> "${m.groupValues[1]} brand logo" },
-        Regex("^已讀取 (\\d+) 份文字報告 · 辨識 (\\d+) 個電池區段$") to { m: MatchResult -> "Read ${m.groupValues[1]} text reports · Identified ${m.groupValues[2]} battery sections" },
+        Regex("^已讀取 (\\d+) 份文字報告 · 辨識 (\\d+) 個電池區段$") to { m: MatchResult -> "Text reports read: ${m.groupValues[1]} · Battery sections identified: ${m.groupValues[2]}" },
         Regex("^已略過 (\\d+) 條電池區段以外的超長行；這不等於電池欄位讀取失敗。$") to { m: MatchResult -> "Skipped ${m.groupValues[1]} long lines outside battery sections; this does not mean battery fields failed to load." },
         Regex("^另有 (\\d+) 行電池欄位位於未辨識或其他服務區段，未採用其值。$") to { m: MatchResult -> "${m.groupValues[1]} battery field lines were outside recognized sections; their values were not used." },
         Regex("^原始依據僅保留每欄前 16 行；另有 (\\d+) 行未列出，衝突判定仍涵蓋完整掃描。$") to { m: MatchResult -> "Showing only the first 16 evidence lines per field; ${m.groupValues[1]} more lines are omitted. Conflict checks use the full scan." },
         Regex("^匯入時間 (.+)；來源裝置未驗證$") to { m: MatchResult -> "Imported ${m.groupValues[1]}; source device not verified" },
         Regex("^逐項檢查全部 (\\d+) 項$") to { m: MatchResult -> "Check all ${m.groupValues[1]} items" },
-        Regex("^已記錄 (\\d+) 項手動判讀結果$") to { m: MatchResult -> "Recorded ${m.groupValues[1]} manual results" },
-        Regex("^結果由你手動判讀 · 剩餘 (\\d+) 項$") to { m: MatchResult -> "Judge results yourself · ${m.groupValues[1]} items left" },
+        Regex("^繼續未完成的 (\\d+) 項$") to { m: MatchResult -> "Continue · ${m.groupValues[1]} left" },
+        Regex("^已記錄 (\\d+) 項手動判讀結果$") to { m: MatchResult -> "Results you have recorded: ${m.groupValues[1]}" },
+        Regex("^略過 (\\d+) 項$") to { m: MatchResult -> "Skipped ${m.groupValues[1]}" },
+        Regex("^結果由你手動判讀 · 剩餘 (\\d+) 項$") to { m: MatchResult -> "You judge the results yourself · Items left: ${m.groupValues[1]}" },
         Regex("^安全性更新 (.+)$") to { m: MatchResult -> "Security patch ${m.groupValues[1]}" },
-        Regex("^(.+) 需要你允許相關權限，拒絕可略過此項。$") to { m: MatchResult -> "${m.groupValues[1]} needs permission. You can skip this item if you decline." },
-        Regex("^允許 (.+) 權限$") to { m: MatchResult -> "Allow ${m.groupValues[1]} permission" },
         Regex("^狀態碼 (.+)$") to { m: MatchResult -> "Status code ${m.groupValues[1]}" },
-        Regex("^觸控 (\\d+) 指 · 本次最多 (\\d+) 指$") to { m: MatchResult -> "${m.groupValues[1]} touches · Session maximum ${m.groupValues[2]}" },
+        Regex("^觸控 (\\d+) 指 · 本次最多 (\\d+) 指$") to { m: MatchResult -> "Touches: ${m.groupValues[1]} · Most at once: ${m.groupValues[2]}" },
         Regex("^已儲存 (.+) PNG$") to { m: MatchResult -> "Saved ${m.groupValues[1]} PNG" },
-        Regex("^無法儲存圖片：(.+)$") to { m: MatchResult -> "Could not save image: ${m.groupValues[1]}" },
         Regex("^邊框寬度 (.+)$") to { m: MatchResult -> "Border width ${m.groupValues[1]}" },
         Regex("^系統 R 角：上 (.+)／下 (.+)$") to { m: MatchResult -> "System corner radius: top ${m.groupValues[1]} / bottom ${m.groupValues[2]}" },
         Regex("^此畫面亮度 (.+)$") to { m: MatchResult -> "Screen brightness ${m.groupValues[1]}" },
         Regex("^本機型號 · (.+)$") to { m: MatchResult -> "Device model · ${m.groupValues[1]}" },
-        Regex("^已取得 (\\d+) 類即時數據$") to { m: MatchResult -> "Found ${m.groupValues[1]} live data types" },
+        Regex("^已取得 (\\d+) 類即時數據$") to { m: MatchResult -> "Live data types found: ${m.groupValues[1]}" },
         Regex("^取樣 (.+)$") to { m: MatchResult -> "Sampled ${m.groupValues[1]}" },
         Regex("^(.+) · 前景每 2 秒取樣$") to { m: MatchResult -> "${m.groupValues[1]} · Samples every 2 s in foreground" },
         Regex("^CPU (\\d+) 核心頻率$") to { m: MatchResult -> "CPU ${m.groupValues[1]} core frequency" },
@@ -191,18 +294,20 @@ internal object AppText {
         Regex("^(.+) 筆結果（最多顯示 (\\d+) 筆，請縮小搜尋範圍）$") to { m: MatchResult -> "${m.groupValues[1]} results (showing up to ${m.groupValues[2]}; narrow your search)" },
         Regex("^讀取(.+)原始資料$") to { m: MatchResult -> "Read raw ${translate(m.groupValues[1], AppLanguage.EN)} data" },
         Regex("^上次手動讀取 · (.+)$") to { m: MatchResult -> "Last manual read · ${m.groupValues[1]}" },
-        Regex("^已取得 (\\d+) 項；各來源分列。$") to { m: MatchResult -> "Found ${m.groupValues[1]} items; sources listed separately." },
-        Regex("^已匯出 (\\d+) 個來源；僅儲存至你選取的位置。$") to { m: MatchResult -> "Exported ${m.groupValues[1]} sources to your chosen location." },
+        Regex("^已取得 (\\d+) 項；各來源分列。$") to { m: MatchResult -> "Items found: ${m.groupValues[1]}. Each source is listed separately." },
+        Regex("^已匯出 (\\d+) 個來源；僅儲存至你選取的位置。$") to { m: MatchResult -> "Sources exported: ${m.groupValues[1]}. They are only in the place you chose." },
         Regex("^匯出失敗：(.+)$") to { m: MatchResult -> "Export failed: ${m.groupValues[1]}" },
         Regex("^(.+) · 溫度趨勢$") to { m: MatchResult -> "${translate(m.groupValues[1], AppLanguage.EN)} · Temperature trend" },
         Regex("^縱軸：(°C|°F) · 橫軸：距今時間。失敗或停止輪詢的時段留空，不補 0。$") to { m: MatchResult -> "Y-axis: ${m.groupValues[1]} · X-axis: time ago. Failed or paused sampling stays blank, not zero." },
         Regex("^(\\d+)dp 高$") to { m: MatchResult -> "${m.groupValues[1]} dp high" },
     )
-    private fun englishDynamic(text: String): String? = dynamicEnglish.firstNotNullOfOrNull { (pattern, render) ->
-        pattern.matchEntire(text)?.let(render)
-    }
 
+    /** Taken from the code, so that a renamed state cannot lose its rule. */
+    private val temperatureStates = (TemperatureReadStatus.entries.map { it.title } + TemperatureKind.UNKNOWN.title).distinct()
+        .joinToString("|")
+    private val temperatureKinds = TemperatureKind.entries.joinToString("|") { it.title }
     private val reviewedTemplates = listOf(
+        "($temperatureKinds) / (.+)" to "{1} / {2}",
         """Android (.+?)\s+·\s+(\d+) 個邏輯核心""" to "Android {1} · {2} logical cores",
         """CPU (\d+) 當前頻率""" to "CPU {1} current frequency",
         """CPU (\d+) 標示頻率範圍""" to "CPU {1} reported frequency range",
@@ -211,9 +316,18 @@ internal object AppText {
         """CPU (\d+) 調頻驅動""" to "CPU {1} frequency scaling driver",
         """CPU (\d+) 可用頻率""" to "CPU {1} available frequencies",
         """CPU (\d+) · 調頻能力""" to "CPU {1} · Frequency scaling",
+        """(\d+)  (展開|收起)""" to "{1}  {2}",
         """(處理器|圖形|溫度|記憶體|螢幕|相機|網路|音訊|感測器|編解碼|裝置)資料""" to "{1} information",
         """(\d+) 分鐘""" to "{1} min",
+        """(\d+) 小時""" to "{1} h",
+        """(\d+) 天""" to "{1} d",
+        """(\d+) 天 (\d+) 小時""" to "{1} d {2} h",
+        """(.+) · 此手機不提供""" to "{1} · Not available on this phone",
+        """(\d+) 天 (\d+) 小時 (\d+) 分鐘""" to "{1} d {2} h {3} min",
+        """(\d+) 小時 (\d+) 分鐘""" to "{1} h {2} min",
+        """(\d+) 分""" to "{1} min",
         """(\d+) 次""" to "{1}",
+        """第 (\d+) 個""" to "No. {1}",
         """上層邏輯 ID：(.+)""" to "Parent logical IDs: {1}",
         """相機 · ID (.+)""" to "Camera · ID {1}",
         """實體相機 · ID (.+)""" to "Physical camera · ID {1}",
@@ -222,22 +336,37 @@ internal object AppText {
         """格式代碼 (.+)""" to "Format code {1}",
         """(.+) 步""" to "{1} steps",
         """(.+) EV / 步""" to "{1} EV per step",
+        """1 聲道""" to "1 channel",
         """([\d, ]+) 聲道""" to "{1} channels",
-        """無法取得（(.+)）""" to "Unavailable ({1})",
-        """權限不足（(.+)）""" to "Permission denied ({1})",
-        """讀取失敗：(.+)；保留上次快照。""" to "Read failed: {1}. The previous snapshot is retained.",
-        """讀取失敗：(.+)""" to "Read failed: {1}",
         """無法取得麥克風清單（(.+)）""" to "Microphone list unavailable ({1})",
-        """無法啟動系統辨識：(.+)""" to "Could not start Android authentication: {1}",
-        """系統回覆 (.+?)：(.*)""" to "Android response {1}: {2}",
+        """系統訊息：(.+)""" to "Android message: {1}",
         """音量＋：(\d+) 次　音量－：(\d+) 次""" to "Volume up: {1} · Volume down: {2}",
-        """(.+) · (紅|綠|藍|白|黑)色""" to "{1} · {2}",
-        """藍牙 (.+?) · 已配對 (\d+) 個裝置""" to "Bluetooth {1} · {2} paired devices",
-        """藍牙狀態無法取得（(.+)）""" to "Bluetooth status unavailable ({1})",
+        """(.+) · (紅|綠|藍|白|黑|灰)色""" to "{1} · {2}",
+        """筆輸入 · 壓力 (.+?) · 傾角 (.+?) rad · 按鈕 (.+)""" to "Pen input · Pressure {1} · Tilt {2} rad · Buttons {3}",
+        """目前畫面 (.+) px""" to "Current picture {1} px",
+        """長寬比 (.+)：1""" to "Aspect ratio {1}:1",
+        """(上方 R 角|下方 R 角|水平內縮|垂直內縮) (.+ px)""" to "{1} {2}",
+        """系統 R 角：左上 (.+)／右上 (.+)／右下 (.+)／左下 (.+)""" to "System corner radius: top left {1} / top right {2} / bottom right {3} / bottom left {4}",
+        """藍牙 (.+?) · 已配對 (\d+) 個裝置""" to "Bluetooth: {1} · {2} paired devices",
+        """系統估計水平誤差 ± (.+)""" to "Horizontal error estimated by Android ± {1}",
+        """訊號 (.+ dBFS)""" to "Signal {1}",
+        """相對基準 (.+?) · 最近讀值範圍 (.+)""" to "Change from the reference {1} · Recent range {2}",
+        """最低 (.+?) · 最高 (.+ hPa)""" to "Lowest {1} · Highest {2}",
+        """錄音 (\d+)""" to "Recording {1}",
+        """App 請求：(.+)""" to "Requested by the app: {1}",
+        """裝置格式：(.+)""" to "Format of the device: {1}",
+        """電流：(.+)""" to "Current: {1}",
+        """電壓：(.+)""" to "Voltage: {1}",
+        """PCM 原始資料率 (.*)""" to "Raw PCM data rate {1}",
+        """取樣率 (.+)""" to "Sample rates {1}",
+        """位元率範圍 (.*)""" to "Bit rates {1}",
+        """輸入聲道上限 (.*)""" to "Input channels up to {1}",
+        """(.+? · 群組 .+?)；(.+)""" to "{1}; {2}",
+        """群組 (-?\d+)／(-?\d+)""" to "Group {1}/{2}",
+        """聲道(\d+) (.+)""" to "Channel {1} {2}",
         """已讀到 NFC 標籤 · (.+)""" to "NFC tag detected · {1}",
-        """無法開始：(.+)""" to "Could not start: {1}",
-        """無法取得定位：(.+)""" to "Location unavailable: {1}",
         """來源 (.+?) · (\d+) 秒前""" to "Source: {1} · {2} s ago",
+        """(\d+) 秒前""" to "{1} s ago",
         """螢幕更新率 · (.+)""" to "Display refresh rate · {1}",
         """前景請求 · (.+)""" to "Foreground request · {1}",
         """讀取時間 (.+?) · Linux kB 依 KiB 解讀""" to "Read at {1} · Linux kB interpreted as KiB",
@@ -246,15 +375,27 @@ internal object AppText {
         """規則：(.+)""" to "Rule: {1}",
         """排除；(.+)""" to "Excluded. {1}",
         """本次允許；(.+) 依摘要優先規則選取""" to "Included. {1} is selected by the summary priority rules.",
-        """已辨識 (\d+) 個 SoC 來源，目前無有效摘要。""" to "Identified {1} SoC sources. A valid summary is unavailable.",
-        """讀取 epoch ms (.+)""" to "Read at (epoch ms): {1}",
+        """已辨識 (\d+) 個 SoC 來源，目前無有效摘要。 (.+)""" to "SoC sources identified: {1}. None has a valid reading: {2}",
+        """找到 (\d+) 個 (.+) 測點，目前都沒有有效讀值：(.+)""" to "{2} sensors found: {1}. None has a valid reading: {3}",
+        """($temperatureStates) (\d+)""" to "{1} ({2})",
+        """這支手機沒有公開可辨識的 (.+) 溫度""" to "This phone does not offer an identifiable {1} temperature",
+        """約 (.+ W)（估算）""" to "≈ {1} (estimated)",
+        """讀取時間 (.+)""" to "Read at {1}",
+        """來源：(.+)""" to "Source: {1}",
+        """需要 Android (\d+) 以上""" to "Requires Android {1} or later",
+        """最低 (\d+ MHz)""" to "Lowest {1}",
+        """最高 (\d+ MHz)""" to "Highest {1}",
+        """標示上限 (\d+ MHz)""" to "Rated limit {1}",
+        """沒有讀值的核心：(.+)""" to "Cores without a reading: {1}",
+        """實際輸入端點：(.+)""" to "Active input: {1}",
+        """裝置錄音格式：(.+)；來源位元率：PCM 錄音不適用壓縮碼率""" to "Recording format: {1}. PCM has no compressed bit rate.",
+        """作用中麥克風：(.+)""" to "Active microphones: {1}",
         """最後嘗試 (.+)""" to "Last attempt: {1}",
         """單位 (.+)""" to "Unit: {1}",
         """原始單位 (.+)""" to "Raw unit: {1}",
         """GPU 溫度 (.+)""" to "GPU temperature {1}",
         """編碼代號 (.+)""" to "Codec ID {1}",
         """所選(.+)不在耳機可選清單中""" to "The headset does not offer the selected {1}",
-        """無法讀取或切換藍牙編碼（(.+)）""" to "Could not read or switch Bluetooth codecs ({1})",
         """(.+) 模式""" to "{1} mode",
         """完整型號 (.+)""" to "Exact model {1}",
         """(.+)（共用型號）""" to "{1} (shared model number)",
@@ -265,6 +406,13 @@ internal object AppText {
         """([0-9]+) 年平板（2018 年以前）""" to "{1} tablet (before 2018)",
         """([0-9]+) 年(.+)（非手機）""" to "{1} {2} (non-phone)",
         """模式 (\d+)""" to "Mode {1}",
+        """Profile / Level（原始碼）：(.*)""" to "Profile / level (raw codes): {1}",
+        """色彩格式（原始碼）：(.*)""" to "Color formats (raw codes): {1}",
+        """收錄 (\d+) 個代碼。功能依型號、地區與韌體而異；部分代碼可能在三星撥號器輸入後立即執行。""" to "{1} codes. What they do depends on the model, region and firmware. Some may run as soon as they are entered in the Samsung dialer.",
+        """(.+?)：(.+?)。在撥號器輸入後可能立即執行並造成資料遺失。請先備份；此處只顯示代碼，不會開啟撥號器。""" to "{1}: {2}. Entering it in the dialer may run it immediately and erase data. Back up first. This dialog only shows the code and does not open the dialer.",
+        """(.+)（驅動名稱未取得）""" to "{1} (driver name unavailable)",
+        """目前讀的是 (.+)；hw-trip 名稱不足以判定量測或門檻。核對同區 trip_point 與驅動設定前不轉作即時溫度。""" to "Read from {1}. The name hw-trip does not tell a measurement from a threshold, so it is not used as a live temperature until it has been compared with the trip_point and driver settings of the same zone.",
+        """驅動名稱含 (.+)，僅表示相關測點；未確認相機表面、記憶體顆粒或其他實體位置。""" to "The driver name contains {1}, which only points to a related sensor. Its place, such as the camera surface or a memory chip, is not confirmed.",
         """寬 (.+?) · 高 (.+)""" to "Width {1} · Height {2}",
         """幀率 (.+?) · 位元率 (.+)""" to "Frame rate {1} · Bit rate {2}",
         """聲道上限 (.+?) · 取樣率 (.+?) · (.+)""" to "Maximum channels {1} · Sample rates {2} · {3}",
@@ -276,30 +424,37 @@ internal object AppText {
         """XML：(.+)""" to "XML: {1}",
         """官方紀錄：(.+)""" to "Official history: {1}",
         """XML 來源未取得：(.+)。以下為更新紀錄，不能等同 OTA 推送狀態。""" to "XML unavailable: {1}. The entries below are release history. OTA eligibility is determined by Android.",
-        """目錄探索結果，不能代替個別檔案的讀取狀態。(.+)""" to "Directory discovery result. Individual read status is shown separately. {1}",
         """已核對用於 (\d+) 年起的 Android 手機或平板""" to "Verified on an Android phone or tablet from {1} onward",
         """(.+?)；以系統列出的唯一麥克風特徵計數，韌體可能未公開全部硬體，不代表拆機清點。""" to "{1}. Counts distinct microphones listed by Android. Firmware may omit some hardware.",
         """(.+?) 此欄位列於需相機權限清單；允許後仍可能受韌體限制。""" to "{1} This field requires camera permission and may still be restricted by firmware.",
-    ).map { (pattern, template) -> Regex(pattern) to template }
+        """\[系統電池報告:(\d+) · (.+?)\] (.*)""" to "[Battery report, line {1} · {2}] {3}",
+        """依據：(.+)""" to "Reference: {1}",
+        """−([\d.]+) 分""" to "−{1} min",
+        """−(\d+) 秒""" to "−{1} s",
+        """最近 (\d+) 分鐘""" to "Last {1} minutes",
+        """最低 ([+-]?[\d.]+ ?(?:%|W|°C))""" to "Lowest {1}",
+        """最高 ([+-]?[\d.]+ ?(?:%|W|°C))""" to "Highest {1}",
+        """平均 ([+-]?[\d.]+ ?(?:%|W|°C))""" to "Average {1}",
+        """目前 ([+-]?[\d.]+ ?(?:%|W|°C))""" to "Now {1}",
+        """檢測時間 ([\d:]+)""" to "Test duration {1}",
+        """開始後 ([\d:]+)""" to "{1} after the start",
+    )
     // Android's ICU regex engine requires both literal braces to be escaped.
     private val templateSlot = Regex("""\{(\d+)\}""")
 
-    private fun reviewedTemplate(text: String): String? = reviewedTemplates.firstNotNullOfOrNull { (pattern, template) ->
-        pattern.matchEntire(text)?.let { match ->
-            templateSlot.replace(template) { token -> translate(match.groupValues[token.groupValues[1].toInt()], AppLanguage.EN) }
-        }
-    }
-    private val han = Regex("[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]")
+    private fun isHan(c: Char) = c in '\u3400'..'\u4DBF' || c in '\u4E00'..'\u9FFF' || c in '\uF900'..'\uFAFF'
 
-    fun translate(text: String, language: AppLanguage): String = when (language) {
-        AppLanguage.ZH_TW -> text
-        AppLanguage.ZH_CN -> mainlandTerms(simplifiedPhrases[text] ?: installedSimplified[text] ?: synchronized(simplifiedCache) {
-            simplifiedCache[text] ?: buildString(text.length) {
-                text.forEach { append(simplifiedCharacters[it.toString()] ?: it.toString()) }
-            }.also { simplifiedCache[text] = it }
-        })
-        AppLanguage.EN -> english[text] ?: installedEnglish[text] ?: if (!han.containsMatchIn(text)) text
-            else englishDynamic(text) ?: reviewedTemplate(text) ?: when {
+    /** Safe on every thread. The first text of a language waits until its files are read; see [prepare]. */
+    fun translate(text: String, language: AppLanguage): String {
+        if (language == AppLanguage.ZH_TW) return text
+        val files = dictionaries
+        if (language == AppLanguage.ZH_CN) return simplifiedPhrases[text] ?: files.recentSimplified.get(text) {
+            mainlandTerms(buildString(text.length) {
+                (files.simplified[text] ?: text).forEach { append(files.simplifiedCharacters[it.toString()] ?: it.toString()) }
+            })
+        }
+        return english[text] ?: files.english[text] ?: if (text.none(::isHan)) text else files.recentEnglish.get(text) {
+            sentences.firstNotNullOfOrNull { it.translate(text) } ?: when {
                 '\n' in text -> text.split('\n').joinToString("\n") { translate(it, language) }
                 " · " in text -> text.split(" · ").joinToString(" · ") { translate(it, language) }
                 '、' in text -> {
@@ -309,13 +464,15 @@ internal object AppText {
                 }
                 else -> text.trim().takeIf { it != text }?.let { translate(it, language) } ?: text
             }
+        }
     }
     fun forContext(context: Context, text: String): String = translate(text, AppDisplayPreferences.language(context))
 }
 
 /** Catalog prose is app-authored. Keep device names, paths, and vendor readings outside this conversion. */
 internal fun catalogReadingValue(reading: dev.galaxy.toolbox.model.Reading, language: AppLanguage): String {
-    val value = reading.value ?: return "未知"
+    val value = reading.shown
+    if (reading.missing) return value
     if (language != AppLanguage.EN || (reading.group != "CPU 公開規格" &&
         reading.label !in setOf("CPU 品牌／架構（規格）", "CPU 製程（規格）"))) return value
     return cpuSpecEnglish.fold(value) { text, (source, translated) -> text.replace(source, translated) }
@@ -342,7 +499,7 @@ private val cpuSpecEnglish = listOf(
 internal object TemperatureText {
     private val reading = Regex("(-?\\d+(?:\\.\\d+)?)\\s*°C")
     fun display(text: String, unit: TemperatureDisplayUnit): String {
-        if (unit == TemperatureDisplayUnit.CELSIUS) return text
+        if (unit == TemperatureDisplayUnit.CELSIUS || "°C" !in text) return text
         if (text.trim() == "0.1 °C" || text.trim() == "0.001 °C") return text // Raw sensor unit scales, not readings.
         return reading.replace(text) { match ->
             val c = match.groupValues[1].toDoubleOrNull() ?: return@replace match.value

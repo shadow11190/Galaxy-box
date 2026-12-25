@@ -109,7 +109,7 @@ internal object A2dpCodecAccess {
         // Selectable capabilities are bit masks, not single configurations. Android's
         // isCodecConfigSelectable() intentionally rejects a multi-bit capability itself.
         if (status.codecsSelectableCapabilities.none { it == selected }) {
-            throw IllegalArgumentException("選擇的編碼不在裝置可選清單中")
+            throw ExplainedFailure("選擇的編碼不在裝置可選清單中")
         }
         validateExactChoice(sampleRate, selected.sampleRate, sampleRates, "取樣率")
         validateExactChoice(bitsPerSample, selected.bitsPerSample, sampleDepths, "位元深度")
@@ -128,12 +128,12 @@ internal object A2dpCodecAccess {
             setChannelMode(channelMode)
         }.build()
         if (!status.isCodecConfigSelectable(preference)) {
-            throw IllegalArgumentException("所選音訊規格組合不在耳機可選清單中")
+            throw ExplainedFailure("所選音訊規格組合不在耳機可選清單中")
         }
         val latest = read(profile, device)
-            ?: throw IllegalStateException("目前沒有可讀取的 A2DP 編碼狀態")
+            ?: throw ExplainedFailure("目前沒有可讀取的 A2DP 編碼狀態")
         if (!latest.isCodecConfigSelectable(preference)) {
-            throw IllegalStateException("耳機的可選編碼已變更，請重新整理後再選")
+            throw ExplainedFailure("耳機的可選編碼已變更，請重新整理後再選")
         }
         BluetoothA2dp::class.java.getMethod(
             "setCodecConfigPreference", BluetoothDevice::class.java, BluetoothCodecConfig::class.java,
@@ -177,9 +177,10 @@ internal object A2dpCodecAccess {
         flagNames(config.channelMode, channelModes, ""),
     ).filter { it.isNotBlank() }.joinToString(" · ")
 
+    /** What to tell people about a failure. Words of the system never get here, they only go to the system log. */
     fun failureMessage(error: Throwable): String {
         val cause = if (error is InvocationTargetException) error.targetException ?: error else error
-        return when (cause) {
+        return Failures.words(cause, when (cause) {
             is NoSuchMethodException, is IllegalAccessException, is NoSuchMethodError ->
                 "此系統不允許應用存取 A2DP 編碼狀態或切換介面"
             is SecurityException -> when {
@@ -190,10 +191,10 @@ internal object A2dpCodecAccess {
                 else -> "系統藍牙服務拒絕存取；已關聯仍發生時代表此裝置可能不支援"
             }
             is UnsupportedOperationException -> "此功能需要 Android 13 或以上版本"
-            is IllegalArgumentException -> cause.message ?: "所選編碼不受此裝置支援"
-            is IllegalStateException -> cause.message ?: "藍牙編碼狀態已變更，請重新整理"
-            else -> "無法讀取或切換藍牙編碼（${cause.javaClass.simpleName}）"
-        }
+            is IllegalArgumentException -> "所選編碼不受此裝置支援"
+            is IllegalStateException -> "藍牙編碼狀態已變更，請重新整理"
+            else -> "無法讀取或切換藍牙編碼，請重新連接耳機後再試一次。"
+        })
     }
 
     private fun requireCodecApi() {
@@ -219,7 +220,7 @@ internal object A2dpCodecAccess {
     ) {
         if (requested == 0) return // The Android codec API defines NONE as a wildcard.
         if (flags.none { (flag, _) -> requested == flag } || capabilityMask and requested != requested) {
-            throw IllegalArgumentException("所選${fieldName}不在耳機可選清單中")
+            throw ExplainedFailure("所選${fieldName}不在耳機可選清單中")
         }
     }
 

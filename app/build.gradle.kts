@@ -8,12 +8,14 @@ android {
     defaultConfig {
         applicationId = "dev.galaxy.toolbox"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 17
-        versionName = "0.7.2"
+        targetSdk = 36
+        versionCode = 22
+        versionName = "0.7.7"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true; aidl = true }
+    // The languages of the app. Without this, the libraries bring their own texts in 80 more.
+    androidResources { localeFilters += listOf("en", "zh-rTW", "zh-rCN") }
     buildTypes {
         getByName("release") {
             isMinifyEnabled = true
@@ -37,33 +39,42 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
 }
+// These are the versions that are really in the app; AppPackageTest fails when another library raises one of them.
+// A Compose BOM would name older ones: Miuix 0.9.4 and Backdrop 2.0.1 need Compose 1.12, and Miuix takes the
+// alpha of Material 3 with it. Who asks for which version:
+// ./gradlew :app:dependencyInsight --dependency material3 --configuration releaseRuntimeClasspath
+val compose = "1.12.1"
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2025.11.01"))
     implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.compose.material3:material3")
+    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.window:window:1.5.0")
+    implementation("androidx.compose.foundation:foundation:$compose")
+    implementation("androidx.compose.material3:material3:1.5.0-alpha22")
     // Android-only variants recommended by the upstream MIUIX project; keep versions pinned.
     implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.4")
     implementation("top.yukonga.miuix.kmp:miuix-preference-android:0.9.4")
     implementation("top.yukonga.miuix.kmp:miuix-squircle-android:0.9.4")
     implementation("top.yukonga.miuix.kmp:miuix-icons-android:0.9.4")
-    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.ui:ui-tooling-preview:$compose")
     // Backdrop stays pinned independently of the MIUIX/Compose toolchain.
     implementation("io.github.kyant0:backdrop:2.0.1")
     implementation("com.caverock:androidsvg-aar:1.4")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
-    implementation("org.apache.commons:commons-compress:1.28.0")
-    debugImplementation("androidx.compose.ui:ui-tooling")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.0")
+    debugImplementation("androidx.compose.ui:ui-tooling:$compose")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
     implementation("androidx.datastore:datastore-preferences:1.3.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16.1")
-    testImplementation("androidx.compose.ui:ui-test-junit4")
-    androidTestImplementation(platform("androidx.compose:compose-bom:2025.11.01"))
-    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("androidx.compose.ui:ui-test-junit4:$compose")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4:$compose")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    debugImplementation("androidx.compose.ui:ui-test-manifest:$compose")
+    constraints {
+        // Miuix and Backdrop take Compose through these modules of JetBrains, which have to name the same version.
+        implementation("org.jetbrains.compose.foundation:foundation:$compose")
+    }
 }

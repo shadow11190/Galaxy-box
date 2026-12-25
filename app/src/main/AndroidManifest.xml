@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- UsageStatsManager requires this declaration. Users grant usage access in Android Settings. -->
@@ -12,6 +11,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -19,6 +19,10 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.NFC" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Google Play takes the hardware behind a permission for required and hides the app where it is missing. -->
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
@@ -34,25 +38,36 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
-    <application android:name=".GalaxyBoxApplication" android:allowBackup="false" android:fullBackupContent="@xml/backup_rules" android:dataExtractionRules="@xml/data_extraction_rules" android:label="@string/app_name"
+    <application android:name=".GalaxyBoxApplication" android:allowBackup="true" android:fullBackupContent="@xml/backup_rules" android:dataExtractionRules="@xml/data_extraction_rules" android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:supportsRtl="true"
         android:theme="@style/Theme.Toolbox" android:usesCleartextTraffic="false"
         android:enableOnBackInvokedCallback="true">
+        <!-- Xiaomi and Samsung foldables: the app goes on running at the new size, and its own wide layout is shown instead of two phone columns. -->
+        <meta-data android:name="android.supports_size_changes" android:value="true" />
+        <meta-data android:name="LandscapeForPad" android:value="true" />
+        <!-- OPPO and OnePlus foldables: no forced direction, proportions or restart. The app adapts by itself. -->
+        <meta-data android:name="oplus.compat.features.disable" android:value="all" />
         <service android:name=".monitor.FloatingMonitorService" android:exported="false" android:foregroundServiceType="specialUse">
-            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started floating device telemetry monitor" />
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started floating window with live device readings; visible on screen all the time, stopped by user at any time." />
         </service>
         <service android:name=".monitor.PerformanceNotificationService" android:exported="false" android:foregroundServiceType="specialUse">
-            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started notification displaying device performance metrics" />
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started notification with live device performance readings; stopped by user at any time." />
         </service>
         <service android:name=".charging.ChargingStatusService" android:exported="false" android:foregroundServiceType="specialUse">
-            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User enabled continuous charging status, battery percent and net battery power notification; battery-only sampling, stopped by user." />
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User enabled continuous charging status, battery percent and net battery power notification; battery-only sampling, stopped by user at any time." />
         </service>
         <provider android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku" android:multiprocess="false"
             android:enabled="true" android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+        <!-- One provider is enough to write all widgets anew after the language, the time zone or the choice of 12 or 24 hours has changed. -->
         <receiver android:name=".widgets.OverviewWidgetProvider" android:exported="false" android:label="@string/widget_overview_name">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+            </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_overview_info" />
         </receiver>
         <receiver android:name=".widgets.BatteryWidgetProvider" android:exported="false" android:label="@string/widget_battery_name">
@@ -71,10 +86,23 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_strip_info" />
         </receiver>
-        <activity android:name=".widgets.WidgetConfigurationActivity" android:exported="true" android:label="@string/widget_config_title">
+        <receiver android:name=".widgets.SingleWidgetProvider" android:exported="false" android:label="@string/widget_single_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_single_info" />
+        </receiver>
+        <receiver android:name=".widgets.RowWidgetProvider" android:exported="false" android:label="@string/widget_row_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_row_info" />
+        </receiver>
+        <!-- Without a task affinity the settings opened by a widget are a task of their own: closing them shows the home screen, not the app. -->
+        <activity android:name=".widgets.WidgetConfigurationActivity" android:exported="true" android:label="@string/widget_config_title"
+            android:taskAffinity="" android:excludeFromRecents="true"
+            android:theme="@style/Theme.Toolbox.Wallpaper" android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
         </activity>
-        <activity android:name=".MainActivity" android:exported="true">
+        <!-- Folding, turning and split screen only change the size: running checks and open panels go on. -->
+        <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|keyboard|keyboardHidden|navigation|touchscreen">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

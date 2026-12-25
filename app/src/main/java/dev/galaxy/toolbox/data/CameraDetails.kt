@@ -8,6 +8,7 @@ import android.os.Build
 import android.util.Size
 import dev.galaxy.toolbox.model.HardwareCategory
 import dev.galaxy.toolbox.model.Reading
+import dev.galaxy.toolbox.model.TemperatureReadStatus
 import java.util.Locale
 
 /** Metadata only. Does not open cameras, request CAMERA permission, or probe private IDs. */
@@ -17,7 +18,7 @@ object CameraDetails {
 
     internal fun read(ids: () -> List<String>, characteristics: (String) -> C): List<Reading> = buildList {
         val listed = try { ids() } catch (e: Exception) {
-            add(row("相機清單", null, "CameraManager.cameraIdList", failure(e), "公開相機")); return@buildList
+            add(failed("相機清單", "CameraManager.cameraIdList", e, "公開相機")); return@buildList
         }
         add(row("可開啟的公開 Camera ID", listed.joinToString().ifBlank { null }, "CameraManager.cameraIdList",
             "Camera2 公開清單；邏輯相機與實體相機可能重疊，數量不代表鏡頭總數。", "公開相機"))
@@ -30,12 +31,12 @@ object CameraDetails {
                 if (Build.VERSION.SDK_INT >= 28) runCatching { c.physicalCameraIds }.getOrNull()?.sorted()?.forEach {
                     parents.getOrPut(it) { linkedSetOf() }.add(id)
                 }
-            } catch (e: Exception) { add(row("讀取狀態", null, "CameraManager.getCameraCharacteristics($id)", failure(e), "相機 · ID $id")) }
+            } catch (e: Exception) { add(failed("讀取狀態", "CameraManager.getCameraCharacteristics($id)", e, "相機 · ID $id")) }
         }
         // Only IDs explicitly exposed by a public logical camera are inspected; never brute force IDs.
         parents.keys.filterNot { it in listed }.forEach { id ->
             try { known[id] = characteristics(id) }
-            catch (e: Exception) { add(row("讀取狀態", null, "CameraManager.getCameraCharacteristics($id)", failure(e), "實體相機 · ID $id")) }
+            catch (e: Exception) { add(failed("讀取狀態", "CameraManager.getCameraCharacteristics($id)", e, "實體相機 · ID $id")) }
         }
         known.forEach { (id, c) -> addAll(describe(id, c, parents[id].orEmpty(), id in listed)) }
     }
@@ -48,13 +49,17 @@ object CameraDetails {
         val group = "$facing${if (openable) "相機" else "實體相機"} · ID $id"
         fun <T> field(label: String, key: C.Key<T>, note: String = "", format: (T) -> String?) {
             val result = runCatching { c[key] }
+            result.exceptionOrNull()?.let { add(failed(label, "Camera2[$id] · ${key.name}", it, group)); return }
+            val needsPermission = result.getOrNull() == null && key in permissionKeys
             add(row(label, result.getOrNull()?.let(format), "Camera2[$id] · ${key.name}",
-                result.exceptionOrNull()?.let(::failure) ?: (note.ifBlank { "系統未提供時顯示未知；相機中繼資料，不是即時拍攝結果。" } +
-                    if (result.getOrNull() == null && key in permissionKeys) " 此欄位列於需相機權限清單；允許後仍可能受韌體限制。" else ""), group))
+                note.ifBlank { "相機中繼資料，不是即時拍攝結果。" } +
+                    if (needsPermission) " 此欄位列於需相機權限清單；允許後仍可能受韌體限制。" else "", group,
+                if (needsPermission) TemperatureReadStatus.PERMISSION_DENIED else null))
         }
         fun extra(label: String, source: String, note: String = "", value: () -> String?) {
             val result = runCatching(value)
-            add(row(label, result.getOrNull(), "Camera2[$id] · $source", result.exceptionOrNull()?.let(::failure) ?: note, group))
+            result.exceptionOrNull()?.let { add(failed(label, "Camera2[$id] · $source", it, group)); return }
+            add(row(label, result.getOrNull(), "Camera2[$id] · $source", note, group))
         }
         val map = get(C.SCALER_STREAM_CONFIGURATION_MAP)
         extra("最大 JPEG（一般模式）", C.SCALER_STREAM_CONFIGURATION_MAP.name,
@@ -157,12 +162,10 @@ object CameraDetails {
             it.all { ch -> !Character.isISOControl(ch) && ch != '{' && ch != '[' } }
     }
 
-    private fun row(label: String, value: String?, source: String, detail: String, group: String) =
-        Reading(label, value, source, detail, HardwareCategory.CAMERA, group)
-    internal fun failure(e: Throwable): String = when (e) {
-        is SecurityException -> "權限不足（${e.javaClass.simpleName}）"
-        else -> "無法取得（${e.javaClass.simpleName}）"
-    }
+    private fun row(label: String, value: String?, source: String, detail: String, group: String, status: TemperatureReadStatus? = null) =
+        Reading(label, value, source, detail, HardwareCategory.CAMERA, group, status)
+    private fun failed(label: String, source: String, error: Throwable, group: String) =
+        row(label, null, source, "", group, Failures.reason(error))
     internal fun area(size: Size): Long = size.width.toLong() * size.height
     internal fun largest(sizes: List<Size>): Size? = sizes.filter { it.width > 0 && it.height > 0 }.maxByOrNull(::area)
     internal fun sizeWithMp(s: Size) = "${String.format(Locale.ROOT, "%.1f", area(s) / 1_000_000.0)} MP · ${s.width} × ${s.height} px"

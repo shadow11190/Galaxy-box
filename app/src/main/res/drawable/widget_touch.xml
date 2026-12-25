@@ -1,0 +1,2 @@
+<!-- Answers a tap at once, before the new values are there. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/widget_touch" android:radius="20dp" />

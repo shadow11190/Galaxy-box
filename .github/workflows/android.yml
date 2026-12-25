@@ -11,12 +11,12 @@ jobs:
           java-version: '21'
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
+          packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v4
       - run: chmod +x gradlew
       - run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
-      - run: ./gradlew --no-daemon lintRelease assembleRelease
+      - run: ./gradlew --no-daemon lintRelease assembleRelease bundleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: galaxy-box-debug
@@ -30,5 +30,6 @@ jobs:
           name: galaxy-box-r8-unsigned
           path: |
             app/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/release/*.aab
             app/build/outputs/mapping/release/
             app/build/reports/lint-results-release.html

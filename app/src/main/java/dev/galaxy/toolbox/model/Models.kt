@@ -1,7 +1,14 @@
 package dev.galaxy.toolbox.model
 
+/** [status] says why [value] is missing; [neededAndroid] is the Android version (not the API level) that first offers it. */
 data class Reading(val label: String, val value: String?, val source: String, val detail: String = "",
-    val category: HardwareCategory? = null, val group: String? = null)
+    val category: HardwareCategory? = null, val group: String? = null,
+    val status: TemperatureReadStatus? = null, val neededAndroid: Int? = null,
+    val reliability: ReadingReliability = ReadingReliability.of(label, source, group)) {
+    val missing: Boolean get() = value.isNullOrBlank()
+    /** The value, or the reason why there is none. */
+    val shown: String get() = if (missing) MissingValue.reason(status, neededAndroid) else value.orEmpty()
+}
 data class Snapshot(
     val hardware: List<Reading> = emptyList(),
     val battery: List<Reading> = emptyList(),
@@ -31,11 +38,16 @@ data class ByteUsage private constructor(val used: Long, val total: Long) {
     }
 }
 
-data class CpuCoreSample(val index: Int, val currentKHz: Long?, val maximumKHz: Long?) {
+/** [status] says why there is no current frequency. */
+data class CpuCoreSample(val index: Int, val currentKHz: Long?, val maximumKHz: Long?, val status: TemperatureReadStatus? = null) {
     val frequencyRatio: Float? get() {
         val current = currentKHz?.takeIf { it > 0 } ?: return null
         val maximum = maximumKHz?.takeIf { it > 0 } ?: return null
         return (current.toDouble() / maximum).toFloat().coerceIn(0f, 1f)
+    }
+    companion object {
+        /** Drivers without a real clock report placeholders such as 0 or 1 kHz; no core runs below 10 MHz. */
+        fun validKHz(raw: Long?): Long? = raw?.takeIf { it >= 10_000 }
     }
 }
 enum class ImportedFieldStatus(val title: String) {
@@ -43,24 +55,6 @@ enum class ImportedFieldStatus(val title: String) {
 }
 data class Evidence(val key: String, val value: Int?, val lines: List<String>, val note: String,
     val status: ImportedFieldStatus = if (value == null) ImportedFieldStatus.MISSING else ImportedFieldStatus.FOUND)
-data class ReportDiagnostics(val sources: List<String> = emptyList(), val batterySections: Int = 0,
+data class ReportDiagnostics(val batterySections: Int = 0,
     val skippedLongLines: Int = 0, val outsideSectionFields: Int = 0, val omittedEvidenceLines: Int = 0)
 data class ParsedBatteryReport(val fields: List<Evidence>, val diagnostics: ReportDiagnostics)
-data class ImportedReport(val file: String, val fields: List<Evidence>, val parsedAt: String,
-    val diagnostics: ReportDiagnostics? = null)
-data class FirmwareQuery(val model: String, val csc: String) {
-    companion object {
-        fun create(model: String, csc: String): FirmwareQuery {
-            val m = model.trim().uppercase(java.util.Locale.ROOT)
-            val c = csc.trim().uppercase(java.util.Locale.ROOT)
-            require(Regex("SM-[A-Z0-9]{3,12}").matches(m)) { "型號格式應為 SM-S9280；請勿加 /DS" }
-            require(Regex("[A-Z0-9]{3}").matches(c)) { "CSC 必須是 3 位英數代碼，例如 BRI、TGY、EUX" }
-            return FirmwareQuery(m, c)
-        }
-    }
-    val xmlUrl get() = "https://fota-cloud-dn.ospserver.net/firmware/$csc/$model/version.xml"
-    val changelogUrl get() = "https://doc.samsungmobile.com/$model/$csc/doc.html"
-}
-data class FirmwareResult(val query: FirmwareQuery, val version: String, val fetchedAt: String,
-    val sourceUrl: String = query.xmlUrl, val sourceLabel: String = "Samsung 公開 XML latest",
-    val releaseDate: String? = null, val securityPatch: String? = null, val note: String? = null)

@@ -8,8 +8,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import dev.galaxy.toolbox.ToolboxState
+import dev.galaxy.toolbox.data.Failures
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -22,12 +25,13 @@ import org.json.JSONObject
     val scope = rememberCoroutineScope()
     val latest by rememberUpdatedState(state)
     var busy by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<String?>(null) }
+    var result by rememberSaveable { mutableStateOf<String?>(null) }
+    var failed by rememberSaveable { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
             val snapshot = latest
             scope.launch {
-                busy = true
+                busy = true; result = null; failed = false
                 try {
                     withContext(Dispatchers.IO) {
                         val exportedAt = System.currentTimeMillis()
@@ -55,7 +59,8 @@ import org.json.JSONObject
                                         put("kind", c.kind.name); put("group", c.group.name); put("rule", c.ruleId)
                                         put("confidence", c.confidence.name); put("basis", c.basis)
                                         put("readStatus", reading.status.name); put("effectiveStatus", reading.effectiveStatus(exportedAt).name)
-                                        put("statusDetail", reading.statusDetail); put("attemptedAtMs", reading.attemptedAtMs)
+                                        put("statusDetail", listOf(reading.failure, reading.statusDetail).filter { it.isNotBlank() }.joinToString("；"))
+                                        put("attemptedAtMs", reading.attemptedAtMs)
                                         put("lastSuccessAtMs", reading.lastSuccessAtMs ?: JSONObject.NULL)
                                         put("summaryEligible", reading.usableInSummary(exportedAt))
                                         put("metadata", JSONObject(sensor.metadata)); put("reference", sensor.reference)
@@ -67,16 +72,18 @@ import org.json.JSONObject
                     }
                     result = "已匯出 ${snapshot.temperatures.size} 個來源；僅儲存至你選取的位置。"
                 } catch (cancel: CancellationException) { throw cancel }
-                catch (error: Exception) { result = "匯出失敗：${error.message ?: "無法寫入"}" }
+                catch (error: Exception) { Failures.log(error); failed = true; result = "匯出失敗；請選擇另一個儲存位置後重試。" }
                 finally { busy = false }
             }
         }
     }
     Column {
-        GalaxyOutlinedButton(enabled = !busy && state.temperatures.isNotEmpty(), onClick = { launcher.launch("Galaxy-box-temperature.json") }) {
+        GalaxyOutlinedButton(enabled = !busy && state.temperatures.isNotEmpty(), onClick = {
+            runCatching { launcher.launch("Galaxy-box-temperature.json") }.onFailure { failed = true; result = "這台手機沒有可以儲存檔案的 App。" }
+        }) {
             GalaxyText(if (busy) "匯出中…" else "匯出溫度診斷")
         }
-        GalaxyText("包含型號、測點、路徑、原始值與讀取狀態，方便核對手機的實際來源；不含完整 Bugreport。", color = Muted, style = GalaxyTypography.bodySmall)
-        result?.let { GalaxyText(it, style = GalaxyTypography.bodySmall) }
+        GalaxyText("包含型號、測點、路徑、原始值與讀取狀態，方便核對手機的實際來源。", color = Muted, style = GalaxyTypography.bodySmall)
+        result?.let { GalaxyText(it, color = if (failed) GalaxyPalette.error else Color.Unspecified, style = GalaxyTypography.bodySmall) }
     }
 }

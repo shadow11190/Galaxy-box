@@ -14,10 +14,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.galaxy.toolbox.diagnostics.*
+import dev.galaxy.toolbox.model.MissingValue
+import dev.galaxy.toolbox.model.Reading
 
 @Composable internal fun ShizukuDiagnosticsCard(kind: ProbeKind, availability: ShizukuAvailability, busy: Boolean,
     snapshot: PrivilegedSnapshot?, error: String?, onRead: () -> Unit, onCancel: () -> Unit, onRefresh: () -> Unit,
-    onReading: (dev.galaxy.toolbox.model.Reading) -> Unit) {
+    onReading: (Reading) -> Unit) {
     val context = LocalContext.current; val uri = LocalUriHandler.current
     var linkError by remember { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable(kind, snapshot?.atMs) { mutableStateOf(false) }
@@ -63,8 +65,8 @@ import dev.galaxy.toolbox.diagnostics.*
         linkError?.let { GalaxyText(it, color = GalaxyPalette.error) }
         snapshot?.let { result ->
             GalaxyDivider()
-            GalaxyText("上次手動讀取 · ${formatImportTime(java.time.Instant.ofEpochMilli(result.atMs).toString())}", color = Muted, style = GalaxyTypography.bodySmall)
-            if (result.fields.isEmpty()) GalaxyText("未取得可用資料", color = Muted)
+            GalaxyText("上次手動讀取 · ${readingTime(result.atMs, LocalAppLanguage.current)}", color = Muted, style = GalaxyTypography.bodySmall)
+            if (result.fields.isEmpty()) GalaxyText(MissingValue.NOT_OFFERED, color = Muted)
             else {
                 GalaxyText("已取得 ${result.fields.size} 項；各來源分列。", color = Muted, style = GalaxyTypography.bodySmall)
                 result.fields.forEach { field ->

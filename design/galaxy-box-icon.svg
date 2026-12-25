@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 108 108" role="img" aria-label="Galaxy Box app icon">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#35C4D5"/>
+      <stop offset="0.5" stop-color="#197FBB"/>
+      <stop offset="1" stop-color="#1D4694"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="23" cy="15" r="83" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" stop-opacity=".21"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="left" x1="28" y1="44" x2="56" y2="85" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B9FFF4"/><stop offset="1" stop-color="#44D4DF"/>
+    </linearGradient>
+    <linearGradient id="right" x1="54" y1="54" x2="82" y2="83" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#75E9F9"/><stop offset="1" stop-color="#249AD9"/>
+    </linearGradient>
+    <linearGradient id="top" x1="34" y1="30" x2="74" y2="58" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#B9F6FF"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#background)" d="M0 0H108V108H0Z"/>
+  <path fill="url(#glow)" d="M0 0H108V108H0Z"/>
+  <path fill="#083C7D" opacity=".22" d="M54 32 81 47.5 81 73 54 88.5 27 73 27 47.5Z"/>
+  <path fill="url(#left)" d="M27 43 54 58.5 54 85.5 27 70Z"/>
+  <path fill="url(#right)" d="M54 58.5 81 43 81 70 54 85.5Z"/>
+  <path fill="url(#top)" d="M54 27.5 81 43 54 58.5 27 43Z"/>
+  <path fill="#197AA9" d="M54 36.5 66 43 54 50 42 43Z"/>
+  <path fill="#0C5392" opacity=".26" d="M54 36.5 66 43 54 50 42 43Z"/>
+  <path fill="#FFFFFF" opacity=".29" d="M32 48 39 52 39 66 32 62Z"/>
+  <path fill="#FFFFFF" opacity=".18" d="M58 61 77 50 77 54 58 65Z"/>
+  <path fill="none" stroke="#FFFFFF" stroke-opacity=".9" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M27 43 54 58.5 81 43M27 43 54 27.5 81 43 81 70 54 85.5 27 70ZM54 58.5V85.5"/>
+</svg>

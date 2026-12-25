@@ -39,15 +39,17 @@ class CameraDetailsTest {
     }
     @Test fun restrictedCameraDoesNotHideLaterIds() {
         val rows = CameraDetails.read({ listOf("blocked", "working") }) { if (it == "blocked") throw SecurityException() else camera() }
-        assertTrue(rows.any { it.group == "相機 · ID blocked" && it.value == null && it.detail.contains("權限不足") })
+        assertTrue(rows.any { it.group == "相機 · ID blocked" && it.value == null && it.shown == "系統不允許讀取" })
         assertTrue(rows.any { it.group == "後置相機 · ID working" && it.value == "6.3 mm" })
     }
     @Test fun cannotEnumerateIsDistinctFromEmptyList() {
         val failed = CameraDetails.read({ throw IllegalStateException() }) { camera() }
-        assertTrue(failed.single().detail.contains("IllegalStateException"))
+        assertEquals("讀取失敗", failed.single().shown)
+        // The name of an exception says nothing to the person who reads the page.
+        assertFalse(failed.single().detail.contains("Exception"))
         val empty = CameraDetails.read({ emptyList() }) { error("must not read") }
         assertNull(empty.single().value)
-        assertFalse(empty.single().detail.contains("權限不足"))
+        assertEquals("此裝置未提供", empty.single().shown)
     }
     @Test fun missingSensorModelStaysUnknownAndDoesNotAssumeMainLens() {
         val rows = CameraDetails.describe("9", camera())
@@ -115,5 +117,6 @@ class CameraDetailsTest {
         assertEquals(HardwareCategory.CAMERA, HardwareCategory.of(reading))
         assertEquals("後置相機 · ID 0", HardwareSections.title(reading, HardwareCategory.CAMERA))
         assertEquals("CPU 3 · 調頻能力", HardwareSections.title(Reading("CPU 3 標示頻率範圍", null, "sysfs"), HardwareCategory.CPU))
+        assertEquals("指令與執行環境", HardwareSections.title(Reading("CPU 64 位元指令集", "arm64-v8a", "Build"), HardwareCategory.CPU))
     }
 }

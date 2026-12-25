@@ -54,11 +54,4 @@ object ChipNames {
     }
     fun resolve(socModel: String?, hardware: String?, marketingName: String?): ChipDescription? = identify(
         listOfNotNull(socModel?.let { ChipReport("Build.SOC_MODEL", it) }, hardware?.let { ChipReport("Build.HARDWARE", it) }), marketingName)
-    fun search(query: String): List<ChipDescription> {
-        val q = normalized(query)
-        if (q.length < 2) return emptyList()
-        return entries.filter { normalized(it.name).contains(q) || it.aliases.any { a -> normalized(a).contains(q) } }
-            .take(60).map { ChipDescription(it.name, it.vendor, it.process, it.cpu, it.sources.joinToString("\n"), evidence = it.aliases.joinToString(" · ")) }
-    }
-    val count: Int get() = entries.size
 }

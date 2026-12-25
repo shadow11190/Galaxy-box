@@ -45,7 +45,7 @@ class GpuUiTest {
         show()
         rule.onNodeWithText("GPU 即時監控").assertIsDisplayed()
         rule.onNodeWithText("查看 GPU 來源診斷").performClick()
-        rule.onNodeWithText("權限不足", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("系統不允許讀取", substring = true).assertIsDisplayed()
         rule.onNodeWithText("0.0 MHz").assertDoesNotExist()
         rule.onNodeWithText("狀態列充電通知").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("開啟充電通知").performScrollTo().assertIsDisplayed()

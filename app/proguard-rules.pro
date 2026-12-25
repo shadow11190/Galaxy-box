@@ -8,13 +8,4 @@
 
 # Manifest components / RemoteViews resources are rooted by AGP/AAPT. Shizuku's
 # BinderContainer Parcelable rules and AndroidX rules come from their dependencies.
-# Do not blanket-keep Compose, Backdrop, all application classes, or all ZIP codecs.
-
-# Commons Compress's optional Zstandard/XZ codecs are not installed. The report
-# importer explicitly rejects every ZIP entry method except STORED (0) and
-# DEFLATE (8) before getInputStream; ZIP64 changes headers, not the compression.
-# Suppress only these absent optional types, not application or library errors.
--dontwarn com.github.luben.zstd.ZstdInputStream
--dontwarn org.tukaani.xz.MemoryLimitException
--dontwarn org.tukaani.xz.SingleXZInputStream
--dontwarn org.tukaani.xz.XZInputStream
+# Do not blanket-keep Compose, Backdrop or all application classes.

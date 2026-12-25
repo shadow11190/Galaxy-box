@@ -12,7 +12,7 @@ class GpuMonitor(private val files: TemperatureFiles) {
     private fun discover(atMs: Long): List<Spec> = buildList {
         val onDirectory: (String, TemperatureDirectoryResult) -> Unit = { path, result ->
             if (result.status != TemperatureReadStatus.OK) latest[path] = GpuAttempt(null, path, GpuUnit.RAW, null, result.status, atMs,
-                basis = "目錄探索結果，不能代替個別檔案的讀取狀態。${result.detail}")
+                basis = "這是尋找來源時的結果，不代表各檔案的讀取狀態。")
         }
         fun addSet(base: String) {
             add(Spec(GpuMetric.CURRENT, "$base/devfreq/cur_freq", GpuUnit.HZ))
@@ -52,7 +52,7 @@ class GpuMonitor(private val files: TemperatureFiles) {
                 val value = if (result.status == TemperatureReadStatus.OK) decode(spec.unit, result.raw) else null
                 val status = if (result.status == TemperatureReadStatus.OK && value == null) TemperatureReadStatus.UNPARSABLE else result.status
                 val attempt = GpuAttempt(metric, spec.path, spec.unit, result.raw, status, atMs, value,
-                    "KGSL／devfreq 公開驅動定義；依來源單位轉換，不按數字大小猜測。$Gpu_REFERENCE")
+                    "單位依高通公開的驅動程式換算，不按數字大小猜測。\n$Gpu_REFERENCE")
                 latest[spec.path] = attempt
                 if (value != null) { selected += attempt; preferred[metric] = spec.path; break }
             }

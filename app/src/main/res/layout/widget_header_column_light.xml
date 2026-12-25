@@ -1,0 +1,22 @@
+<!-- Like the stack, but date and model have a line each because the column is narrow. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_header"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+        <TextClock android:id="@+id/widget_clock" style="@style/WidgetText.OnLight.Strong" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:format12Hour="h:mm" android:format24Hour="HH:mm" />
+        <TextView android:id="@+id/widget_updated" style="@style/WidgetText.OnLight.Faint" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:layout_gravity="top|end" />
+        <TextView android:id="@+id/widget_updated_time" style="@style/WidgetText.OnLight.Faint" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:layout_gravity="top|end" android:importantForAccessibility="no" android:visibility="gone" />
+    </FrameLayout>
+    <TextClock android:id="@+id/widget_date" style="@style/WidgetText.OnLight" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:format12Hour="MM/dd EEE a" android:format24Hour="MM/dd EEE" />
+    <LinearLayout android:id="@+id/widget_model_row" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical"
+        android:baselineAligned="false">
+        <ImageView android:id="@+id/widget_model_logo" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginEnd="5dp" android:importantForAccessibility="no" android:visibility="gone" />
+        <TextView android:id="@+id/widget_model" style="@style/WidgetText.OnLight" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content" />
+    </LinearLayout>
+</LinearLayout>

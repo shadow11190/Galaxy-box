@@ -24,12 +24,6 @@ class DeviceNames private constructor(val entries: List<Entry>) {
         val exact = matches(manufacturer, model, device, brand)
         return exact.ifEmpty { matchesByDevice(manufacturer, device, brand) }.map(::canonicalName).distinct().singleOrNull()
     }
-    fun search(query: String): List<Entry> {
-        val q = query.trim()
-        if (q.length < 2) return emptyList()
-        return entries.asSequence().filter { it.model.contains(q, true) || it.device.contains(q, true) || it.name.contains(q, true) }
-            .distinct().take(100).toList()
-    }
     companion object {
         const val SOURCE = "https://storage.googleapis.com/play_public/supported_devices.csv"
         const val RETRIEVED = "2026-10-20"
@@ -41,7 +35,8 @@ class DeviceNames private constructor(val entries: List<Entry>) {
                     else -> null
                 }
             }.toList())
-        internal fun normalizeModel(model: String) = model.trim().uppercase(Locale.ROOT).replace(Regex("/(DS|DSN)$"), "")
+        private val dualSim = Regex("/(DS|DSN)$")
+        internal fun normalizeModel(model: String) = model.trim().uppercase(Locale.ROOT).replace(dualSim, "")
         internal fun normalizeBrand(brand: String): String = when (val b = brand.trim().lowercase(Locale.ROOT)) {
             "asustek", "asustek computer inc.", "asus" -> "asus"
             "blackshark", "black shark", "shark" -> "blackshark"

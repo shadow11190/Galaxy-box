@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
@@ -39,11 +38,11 @@ class ChargingTestPreview {
         }
         val stats = ChargingTestResult(
             startedAt = 1_795_179_600_000L, durationMs = 120_000L, samples = points.size,
-            peak = points.maxOf { requireNotNull(it.watts) },
+            peak = points.maxOf { requireNotNull(it.value) },
             integratedWattMs = points.zipWithNext().sumOf { (a, b) ->
-                (requireNotNull(a.watts) + requireNotNull(b.watts)) * 1_000
+                (requireNotNull(a.value) + requireNotNull(b.value)) * 1_000
             },
-            measuredMs = 120_000L, startPercent = 41, endPercent = 43,
+            measuredMs = 120_000L, startPercent = 41, endPercent = 43, points = points,
         )
         var finished by mutableStateOf(false)
         lateinit var drawingView: View
@@ -54,7 +53,7 @@ class ChargingTestPreview {
             GalaxyBoxTheme(dark = !finished, style = AppStyle.LIQUID_GLASS, themeMode = if (finished) "light" else "dark") {
                 CompositionLocalProvider(LocalAppLanguage provides language) {
                     val backdrop = rememberAppBackdrops()
-                    val scroll = rememberLazyListState()
+                    val scroll = rememberPageScroll()
                     val pages = listOf("總覽", "硬體", "電池", "更新", "檢測").map { AppText.translate(it, language) }
                     Box(Modifier.fillMaxSize()) {
                         GalaxyBackdrop()

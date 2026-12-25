@@ -1,0 +1,4 @@
+<!-- Stands for the values of a widget that is too small for the refresh button while new ones are being read. -->
+<ProgressBar xmlns:android="http://schemas.android.com/apk/res/android" style="@android:style/Widget.Material.ProgressBar.Small"
+    android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center"
+    android:indeterminateTint="@color/widget_on_dark" android:importantForAccessibility="no" />

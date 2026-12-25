@@ -1,0 +1,8 @@
+<!-- The image level is the percentage times 100. The smallest size keeps one percent visible as a dot. -->
+<scale xmlns:android="http://schemas.android.com/apk/res/android" android:scaleWidth="100%" android:scaleGravity="start|center_vertical" android:useIntrinsicSizeAsMinimum="true">
+    <shape android:shape="rectangle">
+        <solid android:color="@color/widget_paint" />
+        <corners android:radius="8dp" />
+        <size android:width="3dp" android:height="3dp" />
+    </shape>
+</scale>

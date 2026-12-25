@@ -1,10 +1,6 @@
-# GPU 一般讀取 · v0.6.7
+# GPU 資料的來源與規則
 
-## 實際發現與修正
-
-v0.6.6 的一般 GPU 頻率只嘗試 class KGSL/devfreq/cur_freq 與 max_freq，負載只有 gpubusy。這不足以判定手機必須用 ADB。新版本先擴充普通 App 唯讀來源，Shizuku 仍為可選備援且放在資訊後方，不會自動授權／啟動。
-
-使用者 DevCheck 6.60 APKS 的 base.apk（SHA-256 6c33a7734f3df6ed07024140579994a3928272d6e90ab1134382a696de9bf58a）靜態核對：h8 路徑表包含 KGSL gpuclk、多個 platform／devfreq 來源；dh0 探索頻率與獨立百分比，再嘗試 gpubusy。未執行第三方 App，也未複製其程式／素材。其依字串長度猜頻率單位、負載數值修整或 runtime_active_time 推估並未採用。
+GPU 的頻率、負載與溫度先用一般 App 就能讀的唯讀檔案。Shizuku 是可選的備援，排在資訊後方，不會自動授權或啟動。
 
 ## 有來源定義的契約
 
@@ -29,7 +25,7 @@ v0.6.6 的一般 GPU 頻率只嘗試 class KGSL/devfreq/cur_freq 與 max_freq，
 
 ## 暫不採用
 
-DevCheck 還列出 gpufreq、Mali、gpusysfs、gpubusy_pct 等來源。本次未取得足夠對應驅動／單位依據者不直接套用；不把所有 cur_freq 都當 Hz。此版擴充著重 Qualcomm／Adreno KGSL，不能宣稱已涵蓋所有 Exynos／Xclipse／Mali。也未使用私有 KGSL ioctl 或 DevCheck native library。
+gpufreq、Mali、gpusysfs、gpubusy_pct 等來源沒有找到足夠的驅動與單位依據，不直接套用；也不把所有 cur_freq 都當成 Hz。目前著重 Qualcomm／Adreno 的 KGSL，不能宣稱已涵蓋所有 Exynos／Xclipse／Mali。不使用私有的 KGSL ioctl。
 
 ## 來源與驗證邊界
 
@@ -37,4 +33,4 @@ DevCheck 還列出 gpufreq、Mali、gpusysfs、gpubusy_pct 等來源。本次未
 - Linux devfreq：https://docs.kernel.org/driver-api/devfreq.html
 - Android SELinux：https://source.android.com/docs/security/features/selinux
 
-公開驅動證明介面定義與可能存在，不證明 S26 Ultra 某韌體開放讀取。未連接手機，不能宣稱已成功讀出 GPU 數字或已確定必須 ADB。安裝後「硬體→圖形→查看 GPU 來源診斷」可取得本機實際來源與錯誤；手機測試仍待完成。
+公開驅動證明介面的定義與可能存在，不證明某一台手機的韌體開放讀取。每台手機實際採用的來源與錯誤，可在「硬體 → 圖形 → 查看 GPU 來源診斷」看到。

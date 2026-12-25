@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -29,12 +30,16 @@ import top.yukonga.miuix.kmp.utils.PressFeedbackType
 /** Allows local JVM previews to use the path silhouette when native AGSL is unavailable. */
 internal val LocalNativeMiuixCard = staticCompositionLocalOf { true }
 
-/** A page's section label, aligned with the grouped card below it. */
+/** True while the pages lie on a picture of the person instead of the plain page color. */
+internal val LocalPictureBehindPage = staticCompositionLocalOf { false }
+
+/** A page's section label, aligned with the grouped card below it. The gray of MIUIX is made for a plain page and gets lost on a picture. */
 @Composable
 internal fun MiuixSectionHeader(title: String, modifier: Modifier = Modifier) {
     SmallTitle(
         text = AppText.translate(title, LocalAppLanguage.current),
         modifier = modifier.fillMaxWidth(),
+        textColor = if (LocalPictureBehindPage.current) GalaxyPalette.onSurfaceVariant else MiuixTheme.colorScheme.onBackgroundVariant,
         insideMargin = PaddingValues(start = 8.dp, top = 4.dp, end = 8.dp, bottom = 6.dp),
     )
 }
@@ -53,32 +58,32 @@ internal fun MiuixGroupDivider(
     )
 }
 
-/** MIUIX geometry with the same optional background capture as the other style. */
+/** Use a solid group even when the surrounding sheet is glass. */
 @Composable
 internal fun Modifier.miuixGroupedSurface(
-    cornerRadius: Dp = 20.dp,
-    color: Color = MiuixTheme.colorScheme.surfaceContainer,
+    cornerRadius: Dp = LocalAppDesignTokens.current.cardRadius,
+    color: Color = LocalAppDesignTokens.current.cardSurface,
 ): Modifier {
     val shape = remember(cornerRadius) { GalaxySquircleShape(cornerRadius) }
-    return if (LocalGlassTier.current == GlassTier.OFF) this.clip(shape).background(color)
-        else this.galaxyGlass(shape, backdrop = LocalCardBackdrop.current, enabled = false).clip(shape)
+    return this.clip(shape).background(color.copy(alpha = 1f))
 }
 
 /** One MIUIX group; callers place related rows and [MiuixGroupDivider] inside it. */
 @Composable
 internal fun MiuixGroupedCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 20.dp,
+    cornerRadius: Dp = LocalAppDesignTokens.current.cardRadius,
     insidePadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
     verticalSpacing: Dp = 10.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    if (!LocalNativeMiuixCard.current || LocalGlassTier.current != GlassTier.OFF) {
+    val glass = LocalCardGlass.current
+    if (!LocalNativeMiuixCard.current || LocalGlassTier.current != GlassTier.OFF || glass != null) {
         val interaction = remember { MutableInteractionSource() }
         Box(
             modifier = modifier.fillMaxWidth()
-                .miuixGroupedSurface(cornerRadius)
+                .then(if (glass != null) Modifier.clip(remember(cornerRadius) { GalaxySquircleShape(cornerRadius) }) else Modifier.miuixGroupedSurface(cornerRadius))
                 .then(
                     if (onClick != null) Modifier.clickable(
                         interactionSource = interaction,
@@ -88,18 +93,21 @@ internal fun MiuixGroupedCard(
                     ) else Modifier,
                 ),
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(insidePadding),
-                verticalArrangement = Arrangement.spacedBy(verticalSpacing),
-                content = content,
-            )
+            if (glass != null) Spacer(Modifier.matchParentSize().cardGlass(glass, cornerRadius))
+            CardContent(glass) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(insidePadding),
+                    verticalArrangement = Arrangement.spacedBy(verticalSpacing),
+                    content = content,
+                )
+            }
         }
     } else {
         Card(
             modifier = modifier.fillMaxWidth(),
             cornerRadius = cornerRadius,
             insideMargin = insidePadding,
-            colors = CardDefaults.defaultColors(),
+            colors = CardDefaults.defaultColors(color = LocalAppDesignTokens.current.cardSurface),
             pressFeedbackType = if (onClick == null) PressFeedbackType.None else PressFeedbackType.Sink,
             showIndication = false,
             onClick = onClick,

@@ -1,6 +1,6 @@
-# Samsung 診斷功能（v0.7.2 本機預覽，尚未發布）
+# Samsung 診斷功能
 
-Galaxy Box 原本已有電池、感測器、螢幕、觸控、震動與音訊檢查。本輪參考 Sam Helper 常見的功能分類，新增 Android 氣壓感測器的變化觀察，以及三星資訊／檢測碼的撥號器捷徑；沒有移植其程式碼或素材。
+除了電池、感測器、螢幕、觸控、震動與音訊檢查，Galaxy Box 還能觀察氣壓感測器的變化，並提供三星資訊／檢測碼的撥號器捷徑。
 
 ## 氣壓觀察
 
@@ -14,4 +14,4 @@ Galaxy Box 原本已有電池、感測器、螢幕、觸控、震動與音訊檢
 
 這些代碼是候選捷徑，**尚未在各型號實測**。是否開啟診斷選單取決於三星撥號器、韌體、地區及電信商；其他撥號器可能只顯示文字。網站對部分舊代碼的用途描述未經三星官方逐一確認，因此不能視為所有機型適用的保證。進入工程選單後不要更改不熟悉的設定。
 
-參考資料：[使用者提供的三星代碼清單](https://tw.coolmuster.com/unlock-android/samsung-secret-codes.html)、[Android ACTION_DIAL 定義](https://developer.android.com/reference/android/content/Intent#ACTION_DIAL)、[Android 環境感測器定義](https://developer.android.com/develop/sensors-and-location/sensors/sensors_environment)。代碼用途依第三方清單整理，不代表三星官方相容性保證。
+參考資料：[第三方網站的三星代碼清單](https://tw.coolmuster.com/unlock-android/samsung-secret-codes.html)、[Android ACTION_DIAL 定義](https://developer.android.com/reference/android/content/Intent#ACTION_DIAL)、[Android 環境感測器定義](https://developer.android.com/develop/sensors-and-location/sensors/sensors_environment)。代碼用途依第三方清單整理，不代表三星官方相容性保證。

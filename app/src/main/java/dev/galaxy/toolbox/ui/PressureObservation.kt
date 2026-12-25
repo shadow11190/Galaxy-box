@@ -7,20 +7,21 @@ import android.hardware.SensorManager
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -44,23 +45,28 @@ internal fun pressureStats(samples: List<Float>, baseline: Float?): PressureStat
     return PressureStats(current, baseline?.takeIf { it.isFinite() } ?: valid.first(), valid.min(), valid.max())
 }
 
+private val sampleSaver = listSaver<SnapshotStateList<Float>, Float>(save = { it.toList() }, restore = { it.toMutableStateList() })
+
+private const val REFUSED = "感測器暫時無法提供讀值"
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PressureObservation() {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val manager = remember(context) { context.getSystemService(SensorManager::class.java) }
     val sensor = remember(manager) { manager?.getDefaultSensor(Sensor.TYPE_PRESSURE) }
-    val samples = remember { mutableStateListOf<Float>() }
-    var baseline by remember { mutableStateOf<Float?>(null) }
-    var running by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("按開始後觀察氣壓讀值。") }
+    val samples = rememberSaveable(saver = sampleSaver) { mutableStateListOf() }
+    var baseline by rememberSaveable { mutableStateOf<Float?>(null) }
+    var running by rememberSaveable { mutableStateOf(false) }
+    var status by rememberSaveable { mutableStateOf("按開始後觀察氣壓讀值。") }
 
+    LeaveEffect { if (running) { running = false; status = "已暫停（離開前景）" } }
     DisposableEffect(owner, manager, sensor, running) {
         if (!running || manager == null || sensor == null) {
             onDispose { }
         } else {
             var lastAccepted = 0L
-            var registered = false
             val listener = object : SensorEventListener {
                 override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
                 override fun onSensorChanged(event: SensorEvent) {
@@ -74,27 +80,15 @@ internal fun PressureObservation() {
                     status = "正在接收氣壓感測器讀值"
                 }
             }
-            fun stop() {
-                if (registered) runCatching { manager.unregisterListener(listener) }
-                registered = false
-            }
-            fun start() {
-                if (!registered) {
-                    registered = runCatching { manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI) }
-                        .getOrDefault(false)
-                    if (!registered) status = "感測器暫時無法提供讀值"
-                }
-            }
+            // An observer added to a started page is told about the start at once, so nothing else has to register.
             val observer = LifecycleEventObserver { _, event ->
-                when (event) {
-                    Lifecycle.Event.ON_START -> start()
-                    Lifecycle.Event.ON_STOP -> { stop(); running = false; status = "已暫停（離開前景）" }
-                    else -> Unit
-                }
+                if (event == Lifecycle.Event.ON_START &&
+                    !runCatching { manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI) }.getOrDefault(false))
+                    status = REFUSED
+                if (event == Lifecycle.Event.ON_STOP) manager.unregisterListener(listener)
             }
             owner.lifecycle.addObserver(observer)
-            if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) start()
-            onDispose { stop(); owner.lifecycle.removeObserver(observer) }
+            onDispose { owner.lifecycle.removeObserver(observer); manager.unregisterListener(listener) }
         }
     }
 
@@ -103,7 +97,7 @@ internal fun PressureObservation() {
         return
     }
     val stats = pressureStats(samples, baseline)
-    GalaxyText(status, color = Muted)
+    GalaxyText(status, color = if (status == REFUSED) GalaxyPalette.error else Muted)
     GalaxyText("${sensor.name} · Android TYPE_PRESSURE", color = Muted, style = GalaxyTypography.bodySmall)
     GalaxyText(stats?.let { String.format(Locale.ROOT, "%.2f hPa", it.current) } ?: "—", style = GalaxyTypography.headlineMedium)
     stats?.let {
@@ -127,7 +121,7 @@ internal fun PressureObservation() {
             drawPath(path, lineColor, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         GalaxyPrimaryButton(onClick = { running = !running; status = if (running) "等待感測器回報…" else "已暫停讀取" }) {
             GalaxyText(if (running) "暫停" else if (samples.isEmpty()) "開始" else "繼續")
         }

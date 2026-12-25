@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -24,6 +25,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.galaxy.toolbox.data.AudioCapabilitySnapshot
 import dev.galaxy.toolbox.data.AudioLiveSnapshot
 import dev.galaxy.toolbox.data.LiveAudioInspector
+import dev.galaxy.toolbox.model.MissingValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -40,7 +42,7 @@ internal fun AudioMonitoringCard() {
     }
     var live by remember { mutableStateOf<AudioLiveSnapshot?>(null) }
     var capabilities by remember { mutableStateOf<AudioCapabilitySnapshot?>(null) }
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, _ ->
             foreground = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
@@ -59,19 +61,20 @@ internal fun AudioMonitoringCard() {
     }
 
     InfoCard("即時音訊活動") {
+        val missing = if (live == null) MissingValue.READING else MissingValue.FAILED
         GalaxyText(if (foreground) "前景每秒更新 · " +
-            (live?.readAtMillis?.let { DateFormat.getTimeInstance(DateFormat.MEDIUM).format(Date(it)) } ?: "等待讀取")
+            (live?.readAtMillis?.let { DateFormat.getTimeInstance(DateFormat.MEDIUM).format(Date(it)) } ?: missing)
             else "頁面已停止更新", color = Muted, style = GalaxyTypography.labelSmall)
-        GalaxyText("系統播放工作階段 · " + (live?.playbackCount?.toString() ?: "未知"))
+        GalaxyText("系統播放工作階段 · " + (live?.playbackCount?.toString() ?: missing))
         GalaxyText("媒體輸出路由候選 · " + when {
-            Build.VERSION.SDK_INT < 33 -> "此 Android 版本不支援查詢"
-            live?.mediaRouteCandidates == null -> "無法取得"
-            live?.mediaRouteCandidates?.isEmpty() == true -> "系統未回報"
+            Build.VERSION.SDK_INT < 33 -> MissingValue.needsAndroid(13)
+            live?.mediaRouteCandidates == null -> missing
+            live?.mediaRouteCandidates?.isEmpty() == true -> MissingValue.NOT_OFFERED
             else -> live!!.mediaRouteCandidates!!.joinToString("、")
         })
         GalaxyText("此路由是系統對新建媒體音軌的預測，不能確認 Spotify 等其他 App 的實際輸出端點，也不能辨識哪一顆實體喇叭正在發聲。",
             color = Muted, style = GalaxyTypography.bodySmall)
-        GalaxyText("進行中的錄音 · " + (live?.recordings?.size?.toString() ?: "未知"))
+        GalaxyText("進行中的錄音 · " + (live?.recordings?.size?.toString() ?: missing))
         live?.recordings?.forEachIndexed { index, session ->
             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 GalaxyText("錄音 " + (index + 1) + " · " + session.inputPort,
@@ -84,16 +87,18 @@ internal fun AudioMonitoringCard() {
         }
         GalaxyText("輸入端點不等於實體麥克風顆數；其他 App 的錄音細節可能被系統隱藏。本 App 的麥克風測試會另外列出可辨識的作用中麥克風。",
             color = Muted, style = GalaxyTypography.bodySmall)
-        live?.error?.let { GalaxyText("部分讀取失敗：" + it, color = Muted, style = GalaxyTypography.labelSmall) }
+        if (live?.error != null) GalaxyText("部分資料暫時讀不到，會自動再試。", color = GalaxyPalette.error, style = GalaxyTypography.labelSmall)
     }
 
     InfoCard("解碼與輸出能力") {
-        GalaxyText("系統宣告硬體加速的音訊解碼器 · " +
-            (capabilities?.hardwareDecoders?.size?.toString() ?: "讀取中"))
-        GalaxyTextButton(onClick = { expanded = !expanded }) { GalaxyText(if (expanded) "收起規格" else "查看規格") }
-        if (expanded) {
+        // Older versions do not tell which decoders work in hardware, so there is nothing to count or to list.
+        val told = Build.VERSION.SDK_INT >= 29
+        GalaxyText("系統宣告硬體加速的音訊解碼器 · " + if (!told) MissingValue.needsAndroid(10)
+            else capabilities?.hardwareDecoders?.size?.toString() ?: MissingValue.READING)
+        if (told) GalaxyTextButton(onClick = { expanded = !expanded }) { GalaxyText(if (expanded) "收起規格" else "查看規格") }
+        if (told && expanded) {
             val decoders = capabilities?.hardwareDecoders.orEmpty()
-            if (decoders.isEmpty()) GalaxyText("未取得系統宣告的硬體音訊解碼器。", color = Muted)
+            if (capabilities != null && decoders.isEmpty()) GalaxyText("未取得系統宣告的硬體音訊解碼器。", color = Muted)
             decoders.forEach { codec ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     GalaxyText(codec.mime + " · " + codec.name, style = GalaxyTypography.titleSmall)
@@ -104,15 +109,14 @@ internal fun AudioMonitoringCard() {
             }
         }
         GalaxyText("DSD 輸出宣告 · " + when {
-            Build.VERSION.SDK_INT < 34 -> "此 Android 版本無公開 DSD 格式常數"
-            capabilities == null -> "讀取中"
+            Build.VERSION.SDK_INT < 34 -> MissingValue.needsAndroid(14)
+            capabilities == null -> MissingValue.READING
             capabilities!!.dsdOutputProfiles.isEmpty() -> "未列出"
             else -> capabilities!!.dsdOutputProfiles.joinToString("；")
         })
         GalaxyText("DSD 輸出格式不等於已確認的硬體 DSD 解碼；未列出也不等於絕對不支援。解碼器能力與實際播放鏈不同。",
             color = Muted, style = GalaxyTypography.bodySmall)
-        capabilities?.error?.let { GalaxyText("部分能力讀取失敗：" + it, color = Muted,
-            style = GalaxyTypography.labelSmall) }
+        if (capabilities?.error != null) GalaxyText("部分能力讀不到，重新開啟這一頁會再試一次。", color = GalaxyPalette.error, style = GalaxyTypography.labelSmall)
     }
 
 }

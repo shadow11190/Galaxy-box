@@ -1,0 +1,4 @@
+<!-- Takes the place of the refresh symbol while new values are being read. -->
+<ProgressBar xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_busy_sign" style="@android:style/Widget.Material.ProgressBar.Small"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:indeterminateTint="@color/widget_on_dark" android:importantForAccessibility="no" />

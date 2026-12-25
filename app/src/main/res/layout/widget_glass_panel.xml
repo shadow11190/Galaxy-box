@@ -1,0 +1,49 @@
+<!-- The glass itself, see WidgetGlass. Every layer follows the real size, so nothing is stretched or cut off.
+     The id and clipToOutline tell the launcher that this widget draws its own round corners.
+     All layers are drawn by the launcher, in its density and from the one corner radius it reads, so they fit together on every phone.
+     Light always comes from the top left, also in right-to-left languages. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:clipToOutline="true" android:layoutDirection="ltr" android:importantForAccessibility="noHideDescendants"
+    tools:targetApi="31">
+    <ImageView android:id="@+id/widget_background_layer" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:visibility="gone" android:importantForAccessibility="no" />
+    <FrameLayout android:id="@+id/widget_rim" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:visibility="gone">
+        <ImageView android:id="@+id/widget_sheen" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:src="@drawable/widget_sheen" android:importantForAccessibility="no" />
+        <ImageView android:id="@+id/widget_edge" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:src="@drawable/widget_edge" android:importantForAccessibility="no" />
+        <!-- The same light all around, for widgets too small to be lit from one side. -->
+        <ImageView android:id="@+id/widget_light_even" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:visibility="gone" android:src="@drawable/widget_light" android:importantForAccessibility="no" />
+        <!-- The light on two opposite corners. Every part is larger than the window it shows in, so all of them end at the same pixels, at any scale.
+             The parts of the second corner are those of the first one turned round. -->
+        <FrameLayout android:id="@+id/widget_lights" android:layout_width="match_parent" android:layout_height="match_parent">
+            <FrameLayout android:layout_width="@dimen/widget_corner_radius" android:layout_height="@dimen/widget_corner_radius" android:layout_gravity="top|start">
+                <ImageView android:id="@+id/widget_light_corner" android:layout_width="@dimen/widget_light_shape" android:layout_height="@dimen/widget_light_shape" android:layout_gravity="top|start"
+                    android:scaleType="fitXY" android:src="@drawable/widget_light" android:importantForAccessibility="no" />
+            </FrameLayout>
+            <FrameLayout android:layout_width="match_parent" android:layout_height="@dimen/widget_light_width_7" android:layout_gravity="top|start"
+                android:layout_marginStart="@dimen/widget_corner_radius" android:layout_marginEnd="@dimen/widget_corner_radius">
+                <ImageView android:id="@+id/widget_light_top" android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:layout_marginStart="@dimen/widget_light_overlap" android:scaleType="fitXY" android:src="@drawable/widget_light_top" android:importantForAccessibility="no" />
+            </FrameLayout>
+            <FrameLayout android:layout_width="@dimen/widget_light_width_7" android:layout_height="match_parent" android:layout_gravity="top|start"
+                android:layout_marginTop="@dimen/widget_corner_radius" android:layout_marginBottom="@dimen/widget_corner_radius">
+                <ImageView android:id="@+id/widget_light_left" android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:layout_marginTop="@dimen/widget_light_overlap" android:scaleType="fitXY" android:src="@drawable/widget_light_side" android:importantForAccessibility="no" />
+            </FrameLayout>
+            <FrameLayout android:layout_width="@dimen/widget_corner_radius" android:layout_height="@dimen/widget_corner_radius" android:layout_gravity="bottom|end">
+                <ImageView android:id="@+id/widget_light_corner_end" android:layout_width="@dimen/widget_light_shape" android:layout_height="@dimen/widget_light_shape" android:layout_gravity="bottom|end"
+                    android:scaleType="fitXY" android:src="@drawable/widget_light" android:importantForAccessibility="no" />
+            </FrameLayout>
+            <FrameLayout android:layout_width="match_parent" android:layout_height="@dimen/widget_light_width_7" android:layout_gravity="bottom|end"
+                android:layout_marginStart="@dimen/widget_corner_radius" android:layout_marginEnd="@dimen/widget_corner_radius">
+                <ImageView android:id="@+id/widget_light_bottom" android:layout_width="match_parent" android:layout_height="match_parent" android:rotation="180"
+                    android:layout_marginEnd="@dimen/widget_light_overlap" android:scaleType="fitXY" android:src="@drawable/widget_light_top" android:importantForAccessibility="no" />
+            </FrameLayout>
+            <FrameLayout android:layout_width="@dimen/widget_light_width_7" android:layout_height="match_parent" android:layout_gravity="bottom|end"
+                android:layout_marginTop="@dimen/widget_corner_radius" android:layout_marginBottom="@dimen/widget_corner_radius">
+                <ImageView android:id="@+id/widget_light_right" android:layout_width="match_parent" android:layout_height="match_parent" android:rotation="180"
+                    android:layout_marginBottom="@dimen/widget_light_overlap" android:scaleType="fitXY" android:src="@drawable/widget_light_side" android:importantForAccessibility="no" />
+            </FrameLayout>
+        </FrameLayout>
+    </FrameLayout>
+</FrameLayout>

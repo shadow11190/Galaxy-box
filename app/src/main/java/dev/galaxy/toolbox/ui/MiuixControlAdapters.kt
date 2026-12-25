@@ -7,12 +7,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button as MaterialButton
+import androidx.compose.material3.ButtonDefaults as MaterialButtonDefaults
 import androidx.compose.material3.FilterChip as MaterialFilterChip
+import androidx.compose.material3.FilterChipDefaults as MaterialFilterChipDefaults
 import androidx.compose.material3.LocalContentColor as MaterialContentColor
 import androidx.compose.material3.OutlinedButton as MaterialOutlinedButton
 import androidx.compose.material3.OutlinedTextField as MaterialOutlinedTextField
-import androidx.compose.material3.Slider as MaterialSlider
-import androidx.compose.material3.Switch as MaterialSwitch
 import androidx.compose.material3.Text as MaterialText
 import androidx.compose.material3.TextButton as MaterialTextButton
 import androidx.compose.runtime.Composable
@@ -25,6 +25,8 @@ import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.Slider as MiuixSlider
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
+import top.yukonga.miuix.kmp.basic.SwitchColors as MiuixSwitchColors
+import top.yukonga.miuix.kmp.basic.SwitchDefaults as MiuixSwitchDefaults
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
@@ -51,7 +53,7 @@ internal fun GalaxyPrimaryButton(
             }
         }
     } else {
-        MaterialButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), enabled = enabled, content = content)
+        MaterialButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), enabled = enabled, shape = GalaxyShapes.button, content = content)
     }
 }
 
@@ -81,7 +83,8 @@ internal fun GalaxyTextButton(
     if (LocalAppStyle.current == AppStyle.MIUIX) {
         MiuixTextButton(text = label, onClick = onClick, modifier = modifier.heightIn(min = 48.dp), enabled = enabled)
     } else {
-        MaterialTextButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), enabled = enabled) {
+        MaterialTextButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), enabled = enabled, shape = GalaxyShapes.button,
+            colors = MaterialButtonDefaults.textButtonColors(contentColor = GalaxyPalette.primary)) {
             MaterialText(label)
         }
     }
@@ -110,6 +113,7 @@ internal fun GalaxyTextButton(
         }
     } else {
         MaterialTextButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), enabled = enabled,
+            shape = GalaxyShapes.button, colors = MaterialButtonDefaults.textButtonColors(contentColor = GalaxyPalette.primary),
             contentPadding = contentPadding, content = content)
     }
 }
@@ -139,9 +143,13 @@ internal fun GalaxyFilterChip(
         }
     } else {
         MaterialFilterChip(selected = selected, onClick = onClick, label = label,
-            modifier = modifier.heightIn(min = 48.dp), enabled = enabled, leadingIcon = leadingIcon)
+            modifier = modifier.heightIn(min = 48.dp), enabled = enabled, leadingIcon = leadingIcon, colors = chipColors())
     }
 }
+
+/** A chip that is not selected shows the card behind it. On a card of glass its label needs a color that can be read there. */
+@Composable private fun chipColors() = if (LocalCardGround.current == null) MaterialFilterChipDefaults.filterChipColors()
+    else MaterialFilterChipDefaults.filterChipColors(labelColor = GalaxyPalette.onSurfaceVariant)
 
 /** An outlined action in the original style becomes a MIUIX secondary filled action. */
 @Composable
@@ -163,7 +171,9 @@ internal fun GalaxyOutlinedButton(
             }
         }
     } else {
-        MaterialOutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), enabled = enabled, content = content)
+        MaterialOutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), enabled = enabled, shape = GalaxyShapes.button,
+            colors = if (LocalCardGround.current == null) MaterialButtonDefaults.outlinedButtonColors()
+                else MaterialButtonDefaults.outlinedButtonColors(contentColor = GalaxyPalette.onSurfaceVariant), content = content)
     }
 }
 
@@ -211,10 +221,12 @@ internal fun GalaxyChoiceChip(
             label = { MaterialText(displayedLabel) },
             modifier = modifier.heightIn(min = 48.dp),
             enabled = enabled,
+            colors = chipColors(),
         )
     }
 }
 
+/** The original style uses a thin track with a wide thumb that turns to glass while it is touched. */
 @Composable
 internal fun GalaxySlider(
     value: Float,
@@ -236,15 +248,7 @@ internal fun GalaxySlider(
             onValueChangeFinished = onValueChangeFinished,
         )
     } else {
-        MaterialSlider(
-            value = value,
-            onValueChange = onValueChange,
-            modifier = modifier,
-            enabled = enabled,
-            valueRange = valueRange,
-            steps = steps,
-            onValueChangeFinished = onValueChangeFinished,
-        )
+        LiquidSlider(value, onValueChange, modifier, enabled, valueRange, steps, onValueChangeFinished)
     }
 }
 
@@ -261,15 +265,22 @@ internal fun GalaxySwitch(
             onCheckedChange = onCheckedChange,
             modifier = modifier,
             enabled = enabled,
+            colors = miuixSwitchColors(),
         )
     } else {
-        MaterialSwitch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            modifier = modifier,
-            enabled = enabled,
-        )
+        // The MIUIX switch gives this feedback by itself.
+        LiquidSwitch(checked, if (onCheckedChange == null) null else rememberSwitchFeedback(onCheckedChange), modifier, enabled)
     }
+}
+
+/** Same white thumb and track colors as the original style, on the MIUIX control. */
+@Composable
+internal fun miuixSwitchColors(): MiuixSwitchColors {
+    val tokens = LocalAppDesignTokens.current
+    return MiuixSwitchDefaults.switchColors(
+        checkedThumbColor = tokens.switchThumb, uncheckedThumbColor = tokens.switchThumb,
+        checkedTrackColor = tokens.accent, uncheckedTrackColor = tokens.switchTrackOff,
+    )
 }
 
 /** MIUIX uses its filled squircle input; the original style keeps its outlined field. */

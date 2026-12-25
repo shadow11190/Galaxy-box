@@ -1,0 +1,21 @@
+<!-- Both round ends of the filled part. The image level is the percentage times 100; it moves the second end along the ring. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:bottom="2.15dp" android:left="26.5dp" android:right="189.5dp" android:top="178.85dp">
+        <shape android:shape="oval">
+            <solid android:color="@color/widget_paint" />
+            <size android:width="24dp" android:height="24dp" />
+        </shape>
+    </item>
+    <item android:bottom="-35dp">
+        <rotate android:fromDegrees="0" android:toDegrees="262" android:pivotX="50%" android:pivotY="50%">
+            <layer-list>
+                <item android:bottom="37.15dp" android:left="26.5dp" android:right="189.5dp" android:top="178.85dp">
+                    <shape android:shape="oval">
+                        <solid android:color="@color/widget_paint" />
+                        <size android:width="24dp" android:height="24dp" />
+                    </shape>
+                </item>
+            </layer-list>
+        </rotate>
+    </item>
+</layer-list>

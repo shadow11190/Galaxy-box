@@ -2,6 +2,7 @@ package dev.galaxy.toolbox.data
 
 import dev.galaxy.toolbox.diagnostics.*
 import dev.galaxy.toolbox.model.*
+import dev.galaxy.toolbox.ui.parseCpuTimeInState
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -13,6 +14,11 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ReadOnlyDiagnosticsTest {
+    @Test fun cpuTimeCountersKeepZeroAndRejectMalformedRows() {
+        val rows = sequenceOf("300000 0", "1200000\t45", "bad row", "1800000 -1", "600000 2 extra")
+        assertEquals(listOf(1_200_000L to 45L, 300_000L to 0L), parseCpuTimeInState(rows))
+    }
+
     private fun payload(kind: ProbeKind = ProbeKind.BATTERY, values: Map<String, String> = emptyMap(), dump: String = "", manufacturer: String = "Samsung"): JSONObject {
         val items = JSONArray()
         values.forEach { (path, raw) -> items.put(JSONObject().put("path", path).put("raw", raw).put("status", "OK")) }
@@ -26,9 +32,9 @@ class ReadOnlyDiagnosticsTest {
             "$battery/batt_asoc" to "97", "$battery/battery_cycle" to "12345", "$battery/cycle_count" to "0"))
         val result = PrivilegedSnapshotParser.parse(data.toString(), ProbeKind.BATTERY)
         assertEquals(7, result.fields.size)
-        assertEquals("5000.0 mAh", result.fields.first { it.label.startsWith("設計電荷") }.value)
-        assertEquals("4850.0 mAh", result.fields.first { it.label.startsWith("驅動回報滿充容量") }.value)
-        assertEquals("19000.0 mWh", result.fields.first { it.label.startsWith("設計能量") }.value)
+        assertEquals("5000 mAh", result.fields.first { it.label.startsWith("設計電荷") }.value)
+        assertEquals("4850 mAh", result.fields.first { it.label.startsWith("驅動回報滿充容量") }.value)
+        assertEquals("19000 mWh", result.fields.first { it.label.startsWith("設計能量") }.value)
         assertEquals("12345", result.fields.first { it.label.startsWith("Samsung 循環欄位") }.value)
         assertTrue(result.fields.first { it.label.startsWith("Samsung 循環欄位") }.detail.contains("不除以 100"))
         assertEquals("未提供（原始 0）", result.fields.first { it.label.startsWith("循環次數") }.value)
@@ -46,7 +52,7 @@ class ReadOnlyDiagnosticsTest {
         val item = data.getJSONArray("files").getJSONObject(0)
         item.put("status", "PERMISSION_DENIED").put("raw", JSONObject.NULL)
         val result = PrivilegedSnapshotParser.parse(data.toString(), ProbeKind.BATTERY)
-        assertTrue(result.fields.isEmpty()); assertTrue(result.diagnostics.any { it.contains("權限") })
+        assertTrue(result.fields.isEmpty()); assertTrue(result.diagnostics.any { it.contains("系統不允許讀取") })
     }
     @Test fun dumpAndSysfsValuesRemainSeparateInsteadOfAveragedOrOverwritten() {
         val data = payload(values = mapOf("$battery/type" to "Battery", "$battery/cycle_count" to "12"),
@@ -105,10 +111,21 @@ class ReadOnlyDiagnosticsTest {
         assertFalse(ProbeContracts.batteryFiles.any { it.path.endsWith("batt_full_capacity") })
     }
     @Test fun unavailableRowsDisappearButZeroIsStillVisible() {
-        val readings = listOf(Reading("SOH", null, "API"), Reading("empty", " ", "API"), BatteryPresentation.cycleCount(0), BatteryPresentation.cycleCount(null))
+        val readings = listOf(Reading("SOH", null, "API"), Reading("empty", " ", "API"), BatteryPresentation.cycleCount(0, 36))
         val visible = BatteryPresentation.visible(readings)
         assertEquals(1, visible.size); assertEquals("系統回報 0", visible.single().value)
-        assertNull(BatteryPresentation.cycleCount(-1).value)
+        assertNull(BatteryPresentation.cycleCount(-1, 36).value)
+    }
+    @Test fun missingCycleCountStaysOnThePageAndSaysWhy() {
+        val old = BatteryPresentation.cycleCount(null, 33)
+        assertEquals(listOf(old), BatteryPresentation.visible(listOf(old)))
+        assertEquals("需要 Android 14 以上", old.shown)
+        // The same phone could never answer, so a number that turns up there is not used either.
+        assertEquals("需要 Android 14 以上", BatteryPresentation.cycleCount(7, 33).shown)
+        val silent = BatteryPresentation.cycleCount(null, 36)
+        assertEquals("此裝置未提供", silent.shown)
+        assertTrue(silent.detail.contains("無線 ADB"))
+        assertEquals("312 次", BatteryPresentation.cycleCount(312, 36).shown)
     }
     @Test fun firmwareLinkUsesOnlyValidatedLocalModelWithoutCscOrInput() {
         assertEquals("SM-S9480", FirmwareLinks.deviceModel("Samsung", "sm-s9480/DS"))
@@ -131,7 +148,9 @@ class ReadOnlyDiagnosticsTest {
         val minimum = TestCatalogue.available(TestCapabilities())
         assertEquals(setOf(DeviceTest.SYSTEM, DeviceTest.BATTERY, DeviceTest.DISPLAY, DeviceTest.CHARGING), minimum.toSet())
         val full = TestCatalogue.available(TestCapabilities(true, true, true, true, true, true, true, true, true, true, true, true, true, true, true))
-        assertEquals(21, full.size)
+        assertEquals(21, full.count { it.toolGroup == null })
+        assertTrue(full.contains(DeviceTest.WIFI_SCAN))
+        assertFalse(minimum.contains(DeviceTest.WIFI_SCAN))
         assertEquals(1, full.count { it == DeviceTest.BIOMETRIC })
         assertTrue(full.contains(DeviceTest.STYLUS)); assertFalse(minimum.contains(DeviceTest.STYLUS))
     }

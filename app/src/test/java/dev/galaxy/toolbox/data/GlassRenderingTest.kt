@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import android.view.View
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalContentColor
@@ -101,24 +100,20 @@ class GlassRenderingTest {
         }
     }
 
-    @Test fun capabilityPolicyUsesBlurOnAndroid12WithoutRequiringLens() {
-        assertTrue(GlassCompatibility.canUse(33, true, false))
-        assertTrue(GlassCompatibility.canUse(31, true, false))
-        assertFalse(GlassCompatibility.canUse(30, true, false))
-        assertFalse(GlassCompatibility.canUse(34, false, false))
-        assertFalse(GlassCompatibility.canUse(34, true, true))
-        assertTrue(GlassCompatibility.tier(AppStyle.LIQUID_GLASS, true, false, false,
-            33, true, false, true) == dev.galaxy.toolbox.ui.GlassTier.REFRACTIVE)
-        assertTrue(GlassCompatibility.tier(AppStyle.LIQUID_GLASS, true, false, false,
-            31, true, false, false) == dev.galaxy.toolbox.ui.GlassTier.BLUR)
-        assertTrue(GlassCompatibility.tier(AppStyle.LIQUID_GLASS, true, false, false,
-            30, true, false, false) == dev.galaxy.toolbox.ui.GlassTier.STATIC)
-        assertTrue(GlassCompatibility.tier(AppStyle.LIQUID_GLASS, true, true, false,
-            33, true, false, true) == dev.galaxy.toolbox.ui.GlassTier.REDUCED)
-        assertTrue(GlassCompatibility.tier(AppStyle.MIUIX, true, false, false,
-            33, true, false, true) == dev.galaxy.toolbox.ui.GlassTier.REFRACTIVE)
-        assertTrue(GlassCompatibility.tier(AppStyle.LIQUID_GLASS, false, false, false,
-            33, true, false, true) == dev.galaxy.toolbox.ui.GlassTier.OFF)
+    @Test fun onlyThePersonOrAWindowWithoutAccelerationTurnsTheGlassDown() {
+        assertEquals(GlassTier.REFRACTIVE, GlassCompatibility.tier(enabled = true, reduceTransparency = false, accelerated = true))
+        assertEquals(GlassTier.REDUCED, GlassCompatibility.tier(enabled = true, reduceTransparency = true, accelerated = true))
+        assertEquals(GlassTier.STATIC, GlassCompatibility.tier(enabled = true, reduceTransparency = false, accelerated = false))
+        for (reduced in listOf(false, true)) for (accelerated in listOf(false, true))
+            assertEquals(GlassTier.OFF, GlassCompatibility.tier(enabled = false, reduceTransparency = reduced, accelerated = accelerated))
+    }
+
+    @Test fun everyAndroidVersionHasARendererForCompleteGlass() {
+        for (api in 26..32) assertEquals("API $api", GlassRenderer.LAYERED, GlassCompatibility.renderer(api) { error("not asked") })
+        for (api in 33..36) {
+            assertEquals("API $api", GlassRenderer.SHADER, GlassCompatibility.renderer(api) { true })
+            assertEquals("API $api with a broken driver", GlassRenderer.LAYERED, GlassCompatibility.renderer(api) { false })
+        }
     }
 
     @Test fun navigationAdaptsToCompactAndUnfoldedWidths() {
@@ -130,7 +125,7 @@ class GlassRenderingTest {
                 Box(Modifier.requiredWidth(width.dp).requiredHeight(700.dp)) {
                     AppScaffold(pages, 0, {}, backdrops.controls,
                         rememberNavigationMotion(0, pages.size), true,
-                        rememberLazyListState(), {}, {}) {
+                        rememberPageScroll(), {}, {}) {
                         Text("頁面內容")
                     }
                 }
@@ -160,13 +155,14 @@ class GlassRenderingTest {
                     val source = rememberLayerBackdrop()
                     Box(Modifier.fillMaxSize()) {
                         GalaxyBackdrop(Modifier.layerBackdrop(source))
-                        CompositionLocalProvider(LocalGlass provides GlassEnvironment(glass && GlassCompatibility.refractionSupported, source)) {
+                        CompositionLocalProvider(LocalGlass provides GlassEnvironment(glass, source),
+                            LocalGlassTier provides if (glass) GlassTier.REFRACTIVE else GlassTier.OFF) {
                             Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                                 Text("Galaxy box", color = colors.primary, style = MaterialTheme.typography.headlineLarge)
                                 InfoCard("總覽") { Text("本機渲染測試 · 不含手機量測") }
                                 InfoCard("CPU 測點最高溫") { Text("—", style = MaterialTheme.typography.headlineMedium); Text("無可用資料") }
                                 Spacer(Modifier.weight(1f))
-                                GlassNavigation(listOf("總覽", "硬體", "電池", "更新", "檢測"), 0, {}, source, glass && GlassCompatibility.refractionSupported)
+                                GlassNavigation(listOf("總覽", "硬體", "電池", "更新", "檢測"), 0, {}, source, glass)
                             }
                         }
                     }
@@ -181,7 +177,7 @@ class GlassRenderingTest {
                 val view = drawingView!!
                 Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
             }
-            val file = File("build/reports/visual-checks/app-${if (isDark) "dark" else "light"}-${if (isGlass && GlassCompatibility.refractionSupported) "glass" else "plain"}-${if (isLarge) "large" else "standard"}.png")
+            val file = File("build/reports/visual-checks/app-${if (isDark) "dark" else "light"}-${if (isGlass) "glass" else "plain"}-${if (isLarge) "large" else "standard"}.png")
             file.parentFile?.mkdirs(); file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }

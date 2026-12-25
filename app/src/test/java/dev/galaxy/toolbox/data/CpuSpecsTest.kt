@@ -39,7 +39,7 @@ class CpuSpecsTest {
         assertFalse(specs("SM8950").any { it.label.contains("世代") && it.value?.contains("第四代") == true })
     }
     @Test fun everyGeneratedCpuRecordHasTheSameSchemaAndNoOrphanNames() {
-        assertEquals(ChipNames.count, CpuSpecData.rows.size)
+        assertEquals(ProcessorData.rows.size, CpuSpecData.rows.size)
         for (row in CpuSpecData.rows) {
             val p = row.split('\t'); assertEquals(p.first(), 8, p.size)
             assertNotNull(p.first(), ChipNames.identify(listOf(ChipReport("test", p.first()))))

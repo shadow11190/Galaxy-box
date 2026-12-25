@@ -25,3 +25,8 @@ access to the last action and a sibling overflow reserve preventing clipping.
 An interruptible shared spring drives pages, tab emphasis and the indicator;
 direct dragging does not wait for the spring. Foreground refresh requests and
 the optional background-off mode are independently implemented by Galaxy box.
+
+2026-12-24 revision (0.7.5): the accent capture is magnified around each tab and shown
+inside a lens that is flat at rest and clear while touched. The lens effect is Galaxy
+box's own shader (LiquidLens.kt); the panel, edge light and shadows still use Backdrop.
+Motion, sizes and colors of the glass now follow Liquidum, see Liquidum-MIT.txt.

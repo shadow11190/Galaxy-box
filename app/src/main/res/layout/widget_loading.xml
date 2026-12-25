@@ -1,0 +1,15 @@
+<!-- What the launcher shows until the first values are there. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:forceDarkAllowed="false" tools:targetApi="29">
+    <FrameLayout android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:clipToOutline="true" android:background="@drawable/widget_loading_panel"
+        tools:targetApi="31" />
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center"
+        android:orientation="vertical" android:gravity="center_horizontal">
+        <ProgressBar style="@android:style/Widget.Material.ProgressBar.Small" android:layout_width="18dp" android:layout_height="18dp"
+            android:indeterminateTint="@color/widget_on_dark" android:importantForAccessibility="no" />
+        <TextView style="@style/WidgetText.OnDark" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="6dp" android:text="@string/widget_loading" />
+    </LinearLayout>
+</FrameLayout>

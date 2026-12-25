@@ -10,7 +10,9 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import com.caverock.androidsvg.SVG
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -40,6 +42,8 @@ internal data class BackgroundPreset(
     val brightness: Float = 1f,
     val overlay: Float = .28f,
     val luminance: Float = .5f,
+    /** The settings came back from a backup, which does not contain the picture. Never stored. */
+    val missing: Boolean = false,
 )
 
 internal data class CustomBackgroundState(
@@ -47,11 +51,14 @@ internal data class CustomBackgroundState(
     val activeId: String? = null,
     val presets: List<BackgroundPreset> = emptyList(),
 ) {
-    val active: BackgroundPreset? get() = presets.firstOrNull { it.id == activeId }
+    val active: BackgroundPreset? get() = presets.firstOrNull { it.id == activeId && !it.missing }
     fun replace(preset: BackgroundPreset) = copy(presets = presets.map { if (it.id == preset.id) preset else it })
 }
 
 internal data class BackgroundMedia(val bitmap: Bitmap?, val movie: Movie?, val width: Int, val height: Int, val luminance: Float)
+
+/** Why a chosen picture cannot be used, in the words of the app. Other messages are not meant for the screen. */
+internal class PictureProblem(message: String) : Exception(message)
 
 /** Images stay in private files; preferences contain only bounded parameters and relative file names. */
 internal object BackgroundStore {
@@ -63,56 +70,86 @@ internal object BackgroundStore {
     fun load(context: Context): CustomBackgroundState = runCatching {
         val root = JSONObject(context.getSharedPreferences(PREFS, 0).getString(KEY, "{}") ?: "{}")
         val items = root.optJSONArray("presets") ?: JSONArray()
-        val presets = (0 until items.length()).mapNotNull { index ->
-            runCatching {
-                val item = items.getJSONObject(index)
-                BackgroundPreset(
-                    id = item.getString("id"), name = item.getString("name"), fileName = item.getString("file"), format = item.getString("format"),
-                    fill = BackgroundFill.entries.firstOrNull { it.name == item.optString("fill") } ?: BackgroundFill.COVER,
-                    aspect = BackgroundAspect.entries.firstOrNull { it.name == item.optString("aspect") } ?: BackgroundAspect.SCREEN,
-                    zoom = item.optDouble("zoom", 1.0).toFloat().coerceIn(1f, 4f),
-                    panX = item.optDouble("panX", 0.0).toFloat().coerceIn(-1f, 1f),
-                    panY = item.optDouble("panY", 0.0).toFloat().coerceIn(-1f, 1f),
-                    rotation = item.optDouble("rotation", 0.0).toFloat().coerceIn(-180f, 180f),
-                    blur = item.optDouble("blur", 0.0).toFloat().coerceIn(0f, 24f),
-                    brightness = item.optDouble("brightness", 1.0).toFloat().coerceIn(.25f, 1.5f),
-                    overlay = item.optDouble("overlay", .28).toFloat().coerceIn(0f, .8f),
-                    luminance = item.optDouble("luminance", .5).toFloat().coerceIn(0f, 1f),
-                ).takeIf { File(directory(context), it.fileName).isFile }
-            }.getOrNull()
-        }
+        val presets = (0 until items.length()).mapNotNull { index -> items.optJSONObject(index)?.let { preset(context, it) } }
         CustomBackgroundState(root.optBoolean("enabled"), root.optString("active").takeIf(String::isNotEmpty), presets)
     }.getOrDefault(CustomBackgroundState())
 
     fun save(context: Context, state: CustomBackgroundState) {
         val items = JSONArray()
-        state.presets.forEach { p -> items.put(JSONObject().apply {
-            put("id", p.id); put("name", p.name); put("file", p.fileName); put("format", p.format)
-            put("fill", p.fill.name); put("aspect", p.aspect.name); put("zoom", p.zoom.toDouble())
-            put("panX", p.panX.toDouble()); put("panY", p.panY.toDouble()); put("rotation", p.rotation.toDouble())
-            put("blur", p.blur.toDouble()); put("brightness", p.brightness.toDouble()); put("overlay", p.overlay.toDouble())
-            put("luminance", p.luminance.toDouble())
-        }) }
+        state.presets.forEach { items.put(json(it)) }
         val root = JSONObject().put("enabled", state.enabled).put("active", state.activeId ?: "").put("presets", items)
         context.getSharedPreferences(PREFS, 0).edit().putString(KEY, root.toString()).apply()
     }
 
+    fun json(p: BackgroundPreset): JSONObject = JSONObject().apply {
+        put("id", p.id); put("name", p.name); put("file", p.fileName); put("format", p.format)
+        put("fill", p.fill.name); put("aspect", p.aspect.name); put("zoom", p.zoom.toDouble())
+        put("panX", p.panX.toDouble()); put("panY", p.panY.toDouble()); put("rotation", p.rotation.toDouble())
+        put("blur", p.blur.toDouble()); put("brightness", p.brightness.toDouble()); put("overlay", p.overlay.toDouble())
+        put("luminance", p.luminance.toDouble())
+    }
+
+    fun preset(context: Context, item: JSONObject): BackgroundPreset? = runCatching {
+        BackgroundPreset(
+            id = item.getString("id"), name = item.getString("name"), fileName = item.getString("file"), format = item.getString("format"),
+            fill = BackgroundFill.entries.firstOrNull { it.name == item.optString("fill") } ?: BackgroundFill.COVER,
+            aspect = BackgroundAspect.entries.firstOrNull { it.name == item.optString("aspect") } ?: BackgroundAspect.SCREEN,
+            zoom = item.optDouble("zoom", 1.0).toFloat().coerceIn(1f, 4f),
+            panX = item.optDouble("panX", 0.0).toFloat().coerceIn(-1f, 1f),
+            panY = item.optDouble("panY", 0.0).toFloat().coerceIn(-1f, 1f),
+            rotation = item.optDouble("rotation", 0.0).toFloat().coerceIn(-180f, 180f),
+            blur = item.optDouble("blur", 0.0).toFloat().coerceIn(0f, 24f),
+            brightness = item.optDouble("brightness", 1.0).toFloat().coerceIn(.25f, 1.5f),
+            overlay = item.optDouble("overlay", .28).toFloat().coerceIn(0f, .8f),
+            luminance = item.optDouble("luminance", .5).toFloat().coerceIn(0f, 1f),
+        ).let { it.copy(missing = !file(context, it).isFile) }
+    }.getOrNull()
+
     private fun directory(context: Context) = File(context.filesDir, "backgrounds").apply { mkdirs() }
     fun file(context: Context, preset: BackgroundPreset) = File(directory(context), preset.fileName)
 
-    suspend fun import(context: Context, uri: Uri): BackgroundPreset = withContext(Dispatchers.IO) {
+    /** File names are random, so a look at the stored text is enough and also safe when it cannot be read as a whole. */
+    private fun stored(context: Context) = context.getSharedPreferences(PREFS, 0).getString(KEY, null).orEmpty()
+
+    /**
+     * Deletes pictures that belong to no saved background, for example after the app was closed while one was being
+     * cropped. [inUse] is the file that is being cropped now.
+     */
+    fun deleteUnused(context: Context, inUse: String?) {
+        val stored = stored(context)
+        directory(context).listFiles()?.forEach { if (it.name != inUse && it.name !in stored) it.delete() }
+    }
+
+    /** Deletes the picture of [preset], unless a saved background uses it. */
+    fun discard(context: Context, preset: BackgroundPreset) {
+        if (preset.fileName !in stored(context)) file(context, preset).delete()
+    }
+
+    /** Runs [write] for a new file, which is gone again when that fails or nobody waits for it any more. */
+    private suspend fun writing(write: suspend CoroutineScope.(started: (File) -> Unit) -> BackgroundPreset): BackgroundPreset {
+        var file: File? = null
+        try {
+            return withContext(Dispatchers.IO) { write { file = it } }
+        } catch (error: Throwable) {
+            file?.delete()
+            throw error
+        }
+    }
+
+    suspend fun import(context: Context, uri: Uri): BackgroundPreset = writing { started ->
         val resolver = context.contentResolver
+        var size = 0L
         val displayName = runCatching {
             resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
                 if (!cursor.moveToFirst()) null else {
                     val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                     val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
-                    val size = if (sizeIndex < 0 || cursor.isNull(sizeIndex)) null else cursor.getLong(sizeIndex)
-                    if (size != null && size > MAX_BYTES) throw IllegalArgumentException("圖片太大，請選擇較小的檔案。")
+                    if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex)
                     if (nameIndex < 0 || cursor.isNull(nameIndex)) null else cursor.getString(nameIndex)
                 }
             }
         }.getOrNull() ?: uri.lastPathSegment ?: "background"
+        if (size > MAX_BYTES) throw PictureProblem("圖片太大，請選擇較小的檔案。")
         val extension = displayName.substringAfterLast('.', "").lowercase()
         val mime = resolver.getType(uri).orEmpty().lowercase()
         val format = when {
@@ -125,41 +162,37 @@ internal object BackgroundStore {
             mime == "image/png" -> "png"
             mime == "image/webp" -> "webp"
             mime == "image/bmp" || mime == "image/x-ms-bmp" -> "bmp"
-            else -> throw IllegalArgumentException("不支援此圖片格式或無法解碼。")
+            else -> throw PictureProblem("不支援此圖片格式或無法解碼。")
         }
         val id = UUID.randomUUID().toString()
-        val destination = File(directory(context), "$id.$format")
-        try {
-            resolver.openInputStream(uri)?.use { input -> destination.outputStream().use { output ->
-                val buffer = ByteArray(64 * 1024)
-                var total = 0L
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    if (total > MAX_BYTES) throw IllegalArgumentException("圖片太大，請選擇較小的檔案。")
-                    output.write(buffer, 0, count)
-                }
-            } } ?: throw IllegalArgumentException("無法讀取圖片。")
-            if (format == "gif") {
-                @Suppress("DEPRECATION") val movie = Movie.decodeFile(destination.path)
-                if (movie != null && movie.width().toLong() * movie.height() > 4_000_000) {
-                    throw IllegalArgumentException("GIF 尺寸過大，請縮小後再匯入。")
-                }
+        val destination = File(directory(context), "$id.$format").also(started)
+        resolver.openInputStream(uri)?.use { input -> destination.outputStream().use { output ->
+            val buffer = ByteArray(64 * 1024)
+            var total = 0L
+            while (true) {
+                ensureActive() // The person may close the settings while a file still comes from the cloud.
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > MAX_BYTES) throw PictureProblem("圖片太大，請選擇較小的檔案。")
+                output.write(buffer, 0, count)
             }
-            val decoded = decode(destination, format, 1024) ?: throw IllegalArgumentException("不支援此圖片格式或無法解碼。")
-            BackgroundPreset(id, displayName.substringBeforeLast('.').take(40).ifBlank { "背景" }, destination.name, format,
-                luminance = decoded.luminance)
-        } catch (error: Exception) {
-            destination.delete()
-            throw error
+        } } ?: throw PictureProblem("無法讀取圖片。")
+        if (format == "gif") {
+            @Suppress("DEPRECATION") val movie = Movie.decodeFile(destination.path)
+            if (movie != null && movie.width().toLong() * movie.height() > 4_000_000) {
+                throw PictureProblem("GIF 尺寸過大，請縮小後再匯入。")
+            }
         }
+        val decoded = decode(destination, format, 1024) ?: throw PictureProblem("不支援此圖片格式或無法解碼。")
+        BackgroundPreset(id, displayName.substringBeforeLast('.').take(40).ifBlank { "背景" }, destination.name, format,
+            luminance = decoded.luminance)
     }
 
-    suspend fun duplicate(context: Context, source: BackgroundPreset, name: String): BackgroundPreset = withContext(Dispatchers.IO) {
+    suspend fun duplicate(context: Context, source: BackgroundPreset, name: String): BackgroundPreset = writing { started ->
         val id = UUID.randomUUID().toString()
         val copy = source.copy(id = id, fileName = "$id.${source.format}", name = name.trim().take(40).ifBlank { "背景組合" })
-        file(context, source).copyTo(file(context, copy), overwrite = false)
+        file(context, source).copyTo(file(context, copy).also(started), overwrite = false)
         copy
     }
 

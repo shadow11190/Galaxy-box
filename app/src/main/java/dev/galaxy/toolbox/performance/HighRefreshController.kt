@@ -4,20 +4,32 @@ import android.app.Activity
 import android.content.*
 import android.hardware.display.DisplayManager
 import android.os.*
+import android.view.Display
 import android.view.View
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Event-driven foreground preference. No frame loop, redraw request, resolution or settings write. */
-class HighRefreshController(private val activity: Activity) {
+/** The screen this window is on. An activity knows it before its window has been attached. */
+@Suppress("DEPRECATION")
+internal fun Activity.windowScreen(): Display = window.decorView.display ?: windowManager.defaultDisplay
+
+/**
+ * Event-driven foreground preference. No frame loop, redraw request, resolution or settings write.
+ * [onScreenChanged] tells that the window is on another screen, has another resolution, direction or size; it is not
+ * called when only the rate changes, because phones with an adaptive rate do that all the time.
+ */
+class HighRefreshController(private val activity: Activity, private val onScreenChanged: () -> Unit = {}) {
+    private data class Screen(val displayId: Int, val width: Int?, val height: Int?, val rotation: Int, val modes: List<RefreshMode>)
     private val displayManager = activity.getSystemService(DisplayManager::class.java)
     private val power = activity.getSystemService(PowerManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private val mutable = MutableStateFlow(RefreshSnapshot())
     val state = mutable.asStateFlow()
-    private val preferences = activity.getSharedPreferences("display_mode", Context.MODE_PRIVATE)
-    private var preferredModeId: Int? = preferences.getInt("preferred_mode_id", 0).takeIf { it > 0 }
+    private val preferences = activity.getSharedPreferences("display_mode", Context.MODE_PRIVATE).also {
+        if (it.contains("preferred_mode_id")) it.edit().remove("preferred_mode_id").apply()
+    }
+    private var screen: Screen? = null
     private var active = false
     private var originalRate = 0f
     private var originalMode = 0
@@ -38,9 +50,14 @@ class HighRefreshController(private val activity: Activity) {
         override fun onViewAttachedToWindow(view: View) { view.post(refreshTask) }
         override fun onViewDetachedFromWindow(view: View) { clearPreference(); mutable.value = RefreshSnapshot(reason = "螢幕視窗已離開") }
     }
+    // Small changes of the size, for example while a divider is dragged, do not rebuild the activity.
+    private val resized = View.OnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+        if (oldRight > oldLeft && (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop)) onScreenChanged()
+    }
     fun start() {
         if (active) return
         active = true
+        screen = null
         originalRate = activity.window.attributes.preferredRefreshRate
         originalMode = activity.window.attributes.preferredDisplayModeId
         displayRegistered = runCatching { displayManager.registerDisplayListener(displayListener, handler); true }.getOrDefault(false)
@@ -53,35 +70,56 @@ class HighRefreshController(private val activity: Activity) {
             thermalListener = listener
         }
         activity.window.decorView.addOnAttachStateChangeListener(attachment)
+        activity.window.decorView.addOnLayoutChangeListener(resized)
         refresh()
     }
-    @Suppress("DEPRECATION")
     private fun refresh() {
         if (!active) return
-        val display = activity.window.decorView.display ?: activity.windowManager.defaultDisplay
+        val display = activity.windowScreen()
         val current = runCatching { display.mode }.getOrNull()
-        val modes = runCatching { display.supportedModes.map { RefreshMode(it.modeId, it.physicalWidth, it.physicalHeight, it.refreshRate) } }.getOrDefault(emptyList())
+        val modes = display.modes()
         val currentMode = current?.let { RefreshMode(it.modeId, it.physicalWidth, it.physicalHeight, it.refreshRate) }
         val severe = Build.VERSION.SDK_INT >= 29 && runCatching { power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE }.getOrDefault(false)
-        val decision = RefreshPolicy.decide(currentMode, modes, true, power.isPowerSaveMode, severe, preferredModeId)
+        val wanted = choiceKey(modes)?.let { PreferredMode.parse(preferences.getString(it, null)) }
+        val chosen = wanted?.find(modes)
+        val decision = RefreshPolicy.decide(currentMode, modes, true, power.isPowerSaveMode, severe, chosen?.id)
         val applied = runCatching {
             val params = activity.window.attributes
             val rate = decision.hz ?: originalRate
             // Keep resolution under system control. Legacy devices use an exact same-resolution mode.
-            val mode = if (decision.hz != null && (preferredModeId != null || Build.VERSION.SDK_INT < 30)) decision.modeId ?: originalMode else originalMode
+            val mode = if (decision.hz != null && (chosen != null || Build.VERSION.SDK_INT < 30)) decision.modeId ?: originalMode else originalMode
             if (params.preferredRefreshRate != rate || params.preferredDisplayModeId != mode) {
                 params.preferredRefreshRate = rate; params.preferredDisplayModeId = mode; activity.window.attributes = params
             }
         }.isSuccess
         mutable.value = RefreshSnapshot(if (applied) decision.hz else null,
             runCatching { display.refreshRate.takeIf { it.isFinite() && it > 0f } }.getOrNull(),
-            current?.physicalWidth, current?.physicalHeight, if (applied) decision.reason else "系統未接受刷新率偏好", preferredModeId)
+            current?.physicalWidth, current?.physicalHeight, when {
+                !applied -> "系統未接受刷新率偏好"
+                wanted != null && chosen == null && decision.hz != null -> "先前選的模式在這個螢幕不存在，已改用自動"
+                else -> decision.reason
+            }, chosen?.id, modes, display.name.takeIf { display.displayId != Display.DEFAULT_DISPLAY })
+        val now = Screen(display.displayId, current?.physicalWidth, current?.physicalHeight, display.rotation, modes)
+        if (now != screen) { screen = now; onScreenChanged() }
     }
+    private fun Display.modes(): List<RefreshMode> = runCatching {
+        supportedModes.map { RefreshMode(it.modeId, it.physicalWidth, it.physicalHeight, it.refreshRate) }
+    }.getOrDefault(emptyList())
+    /** Every screen keeps its own choice, so the outer screen of a foldable can use another mode than the inner one. */
+    private fun choiceKey(modes: List<RefreshMode>) = modes.largest?.let { "mode ${it.width}x${it.height}" }
     fun setPreferredMode(id: Int?) {
-        val display = activity.window.decorView.display ?: return
-        if (id != null && display.supportedModes.none { it.modeId == id }) return
-        preferredModeId = id
-        preferences.edit().putInt("preferred_mode_id", id ?: 0).apply()
+        val modes = activity.windowScreen().modes()
+        val key = choiceKey(modes) ?: return
+        val chosen = modes.firstOrNull { it.id == id }
+        if (id != null && chosen == null) {
+            // The list was for another screen. Show the modes of this one and say why nothing was selected.
+            refresh()
+            mutable.value = mutable.value.copy(reason = "目前螢幕不支援此模式")
+            return
+        }
+        preferences.edit().apply {
+            if (chosen == null) remove(key) else putString(key, PreferredMode(chosen.width, chosen.height, chosen.hz).toString())
+        }.apply()
         refresh()
     }
     private fun clearPreference() {
@@ -97,6 +135,7 @@ class HighRefreshController(private val activity: Activity) {
         active = false
         activity.window.decorView.removeCallbacks(refreshTask)
         activity.window.decorView.removeOnAttachStateChangeListener(attachment)
+        activity.window.decorView.removeOnLayoutChangeListener(resized)
         if (displayRegistered) runCatching { displayManager.unregisterDisplayListener(displayListener) }
         if (receiverRegistered) runCatching { activity.unregisterReceiver(receiver) }
         if (Build.VERSION.SDK_INT >= 29 && thermalRegistered) thermalListener?.let { runCatching { power.removeThermalStatusListener(it) } }

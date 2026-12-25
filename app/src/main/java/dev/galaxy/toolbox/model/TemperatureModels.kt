@@ -8,8 +8,9 @@ enum class EvidenceConfidence(val title: String) { HIGH("高 · API／來源定�
 enum class TemperatureSource { BATTERY_API, THERMAL, TRIP_POINT, HWMON, KGSL, DIAGNOSTIC }
 enum class TemperatureUnit(val title: String, val divisor: Double?) { DECI_C("0.1 °C", 10.0), MILLI_C("0.001 °C", 1000.0), CELSIUS("°C", 1.0), RAW("原始值／單位未確認", null) }
 enum class TemperatureReadStatus(val title: String) {
-    OK("讀取成功"), PERMISSION_DENIED("權限不足"), NO_DATA("暫無讀值"), UNPARSABLE("格式無法解析"), NOT_FOUND("來源不存在"),
-    UNAVAILABLE("無法取得"), UNSUPPORTED("不支援"), STALE("已過期"), DISABLED("來源停用"), FAULT("來源回報故障"), UNIT_UNCONFIRMED("單位未確認")
+    OK("讀取成功"), PERMISSION_DENIED(MissingValue.NOT_PERMITTED), NO_DATA("暫無讀值"), UNPARSABLE("格式無法解析"), NOT_FOUND(MissingValue.NOT_OFFERED),
+    UNAVAILABLE(MissingValue.FAILED), UNSUPPORTED(MissingValue.NOT_OFFERED), STALE("已過期"), DISABLED("來源停用"), FAULT("來源回報故障"),
+    UNIT_UNCONFIRMED("單位未確認"), NEEDS_NEWER_ANDROID("需要較新的 Android"), NOT_LISTED(MissingValue.NOT_LISTED)
 }
 
 data class TemperatureClassification(
@@ -20,10 +21,17 @@ data class TemperatureClassification(
 data class TemperatureDescriptor(
     val id: String, val rawName: String, val path: String, val source: TemperatureSource, val declaredUnit: TemperatureUnit,
     val classification: TemperatureClassification, val metadata: Map<String, String> = emptyMap(), val reference: String = ""
-)
+) {
+    companion object {
+        /** A time among the [metadata]. It is exported as this number, the screen shows it as date and time. */
+        const val DISCOVERED_AT = "探索時間 epoch ms"
+    }
+}
 data class TemperatureReading(
     val sensor: TemperatureDescriptor, val raw: String?, val celsius: Double?, val status: TemperatureReadStatus,
-    val attemptedAtMs: Long, val lastSuccessAtMs: Long? = null, val lastGoodCelsius: Double? = null, val statusDetail: String = ""
+    val attemptedAtMs: Long, val lastSuccessAtMs: Long? = null, val lastGoodCelsius: Double? = null, val statusDetail: String = "",
+    /** What the system calls the problem, for exported reports only. */
+    val failure: String = ""
 ) {
     fun effectiveStatus(nowMs: Long): TemperatureReadStatus = if (status == TemperatureReadStatus.OK &&
         (lastSuccessAtMs == null || nowMs < lastSuccessAtMs || nowMs - lastSuccessAtMs > FRESH_FOR_MS)) TemperatureReadStatus.STALE else status
@@ -34,11 +42,12 @@ data class TemperatureReading(
         val effective = effectiveStatus(nowMs)
         if (effective != TemperatureReadStatus.OK) return effective.title
         return if (celsius != null && sensor.classification.kind in listOf(TemperatureKind.MEASUREMENT, TemperatureKind.THRESHOLD))
-            String.format(Locale.ROOT, "%.1f °C", celsius) else raw?.let { "$it · 原始值" } ?: "無可用資料"
+            String.format(Locale.ROOT, "%.1f °C", celsius) else raw?.let { "$it · 原始值" } ?: MissingValue.NOT_OFFERED
     }
     companion object { const val FRESH_FOR_MS = 10_000L }
 }
-data class TemperaturePoint(val atMs: Long, val celsius: Double?)
+/** The value is in °C. */
+typealias TemperaturePoint = TimePoint
 data class TemperatureSummary(val battery: TemperatureReading?, val cpu: TemperatureReading?, val gpu: TemperatureReading?, val soc: TemperatureReading? = null)
 object TemperatureSelection {
     fun summary(readings: List<TemperatureReading>, nowMs: Long): TemperatureSummary {
@@ -49,7 +58,9 @@ object TemperatureSelection {
         // Verified model/source rules first, corroborated thermal next, corroborated hwmon last. KGSL has no default approval.
         val gpu = valid.filter { it.sensor.classification.group == TemperatureGroup.GPU }
             .sortedWith(compareBy<TemperatureReading> { it.sensor.classification.priority }.thenBy { it.sensor.rawName }.thenBy { it.sensor.id }).firstOrNull()
-        val soc = valid.filter { it.sensor.classification.group == TemperatureGroup.SOC }.maxWithOrNull(compareBy<TemperatureReading> { it.celsius }.thenBy { it.sensor.id })
+        // The surest sources first, then the hottest of them: a mere clue counts only if there is nothing better.
+        val soc = valid.filter { it.sensor.classification.group == TemperatureGroup.SOC }
+            .maxWithOrNull(compareByDescending<TemperatureReading> { it.sensor.classification.confidence }.thenBy { it.celsius }.thenBy { it.sensor.id })
         return TemperatureSummary(battery, cpu, gpu, soc)
     }
 }
@@ -57,9 +68,9 @@ data class SystemThermalReading(val level: Int? = null, val status: TemperatureR
     val lastSuccessAtMs: Long? = if (status == TemperatureReadStatus.OK) atMs else null,
     val headroom: ThermalHeadroomReading = ThermalHeadroomReading()) {
     fun title(nowMs: Long): String {
-        if (status != TemperatureReadStatus.OK) return status.title
+        if (status != TemperatureReadStatus.OK) return MissingValue.reason(status, 10)
         if (atMs == null || nowMs < atMs || nowMs - atMs > TemperatureReading.FRESH_FOR_MS) return TemperatureReadStatus.STALE.title
-        return labels.getOrNull(level ?: -1) ?: "無法取得"
+        return labels.getOrNull(level ?: -1) ?: MissingValue.NOT_OFFERED
     }
     companion object {
         const val SOURCE = "PowerManager.currentThermalStatus · Android 10 / API 29+"
@@ -71,9 +82,9 @@ data class SystemThermalReading(val level: Int? = null, val status: TemperatureR
 data class ThermalHeadroomReading(val value: Float? = null, val status: TemperatureReadStatus = TemperatureReadStatus.UNAVAILABLE,
     val atMs: Long? = null, val thresholds: Map<Int, Float> = emptyMap()) {
     fun display(nowMs: Long): String {
-        if (status != TemperatureReadStatus.OK) return status.title
+        if (status != TemperatureReadStatus.OK) return MissingValue.reason(status, 11)
         if (atMs == null || nowMs < atMs || nowMs - atMs > 30_000L) return TemperatureReadStatus.STALE.title
-        return value?.takeIf { it.isFinite() && it >= 0f }?.let { String.format(Locale.ROOT, "%.2f", it) } ?: "無可用資料"
+        return value?.takeIf { it.isFinite() && it >= 0f }?.let { String.format(Locale.ROOT, "%.2f", it) } ?: MissingValue.NOT_OFFERED
     }
     companion object {
         const val SOURCE = "PowerManager.getThermalHeadroom(10) · Android 11 / API 30+"

@@ -1,0 +1,9 @@
+<!-- In the opening of a dial. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_cell"
+    android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_horizontal"
+    android:orientation="vertical" android:gravity="center_horizontal">
+    <TextView android:id="@+id/widget_metric_value" style="@style/WidgetText.OnDark.Strong" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+    <TextView android:id="@+id/widget_metric_label" style="@style/WidgetText.OnDark" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" android:visibility="gone" />
+</LinearLayout>

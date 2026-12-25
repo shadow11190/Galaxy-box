@@ -45,14 +45,14 @@ class TemperatureClassifier(private val verified: List<VerifiedTemperatureRule> 
             metadata["driver"].orEmpty().substringAfterLast('/').lowercase(Locale.ROOT) in setOf("qcom-tsens", "qcom_tsens")
         if (tsensLabel && tsensBinding && source in listOf(TemperatureSource.THERMAL, TemperatureSource.HWMON) && unit == TemperatureUnit.MILLI_C)
             return result(TemperatureKind.MEASUREMENT, TemperatureGroup.SOC, "$name · SoC 相關測點", EvidenceConfidence.MEDIUM,
-                "此來源的本機 compatible／driver 與 TSENS 標籤共同符合 Qualcomm SoC 感測器定義；thermal／hwmon 介面輸出毫攝氏度。不由編號推測核心或實體位置。依據：$QCOM_TSENS_REFERENCE",
+                "此來源的本機 compatible／driver 與 TSENS 標籤共同符合 Qualcomm SoC 感測器定義；thermal／hwmon 介面輸出毫攝氏度。不由編號推測核心或實體位置。\n依據：$QCOM_TSENS_REFERENCE",
                 "soc-local-tsens-binding", true, 30)
         val qcomVendor = metadata["SoC manufacturer"].orEmpty().trim().uppercase(Locale.ROOT) in setOf("QUALCOMM", "QTI") ||
             metadata["晶片代碼對照廠商"].orEmpty().equals("Qualcomm", true)
         if (model.uppercase(Locale.ROOT) in S26_ULTRA_MODELS && qcomVendor && key == "video" &&
             source == TemperatureSource.THERMAL && unit == TemperatureUnit.MILLI_C) return result(
             TemperatureKind.MEASUREMENT, TemperatureGroup.SOC, "video · SoC 影音相關測點", EvidenceConfidence.LOW,
-            "使用者 S26 Ultra 的 DevCheck 6.60 畫面（2026-10-19）明確顯示 SoC (video)，APK 分類流程亦將 video 歸入 SoC。此為該機型系列的相容分類，來源仍是 thermal 的 video 測點，依 ABI 換算；未驗證所有區域型號／韌體，不代表整顆晶片或晶片中心的物理溫度。",
+            "驅動標籤為 video；依 S26 Ultra 系列的機型對照歸入 SoC 類，可信度低，不代表整顆晶片的溫度。",
             "soc-s26-video-category", true, 40)
         if (key.contains("gpu") || key.contains("g3d") || key.contains("kgsl") || source == TemperatureSource.KGSL) {
             val binding = listOfNotNull(metadata["driver"], metadata["compatible"]).joinToString(" ").lowercase(Locale.ROOT)
@@ -62,7 +62,7 @@ class TemperatureClassifier(private val verified: List<VerifiedTemperatureRule> 
             val kgslContract = source == TemperatureSource.KGSL && GpuPaths.isKgslTemp(metadata["KGSL contract path"] ?: path) &&
                 metadata["compatible"].orEmpty().split(' ').any { it in setOf("qcom,kgsl-3d0", "qcom,kgsl-3d") }
             if (kgslContract) return result(TemperatureKind.MEASUREMENT, TemperatureGroup.GPU, "$name · GPU 相關測點", EvidenceConfidence.MEDIUM,
-                "精確 KGSL temp 路徑與本機 qcom,kgsl-3d compatible 共同符合公開驅動契約（毫攝氏度）；不是只憑 KGSL 名稱。尚未實測本機韌體或物理位置。依據：${HwmonProbe.KGSL_REFERENCE}",
+                "精確 KGSL temp 路徑與本機 qcom,kgsl-3d compatible 共同符合公開驅動契約（毫攝氏度）；不是只憑 KGSL 名稱。尚未實測本機韌體或物理位置。\n依據：${HwmonProbe.KGSL_REFERENCE}",
                 "gpu-kgsl-contract", true, 35, TemperatureUnit.MILLI_C)
             val corroborated = source in listOf(TemperatureSource.THERMAL, TemperatureSource.HWMON) && unit != TemperatureUnit.RAW &&
                 (listOf("kgsl", "mali", "adreno", "gpu", "g3d").any { binding.contains(it) } || localMapped || documentedQcom)
@@ -70,7 +70,7 @@ class TemperatureClassifier(private val verified: List<VerifiedTemperatureRule> 
                 if (corroborated) "$name · GPU 相關測點" else "$name · GPU 來源待確認",
                 if (corroborated) EvidenceConfidence.MEDIUM else EvidenceConfidence.LOW,
                 if (localMapped) "本機 GPU compatible 與 qcom,tzone-names 明確連結此 thermal 測點；依 thermal ABI 換算，未確認物理位置。"
-                else if (documentedQcom) "本機回報 Qualcomm SoC，GPUSS 數字測點符合公開 GPU 熱區命名及來源單位；使用者的 S26 Ultra 畫面亦顯示 gpuss-0…10。中可信度的類型辨識，不是本機韌體或物理位置的實測確認。依據：$QCOM_GPU_REFERENCE"
+                else if (documentedQcom) "本機回報 Qualcomm SoC，GPUSS 數字測點符合公開 GPU 熱區命名及來源單位。中可信度的類型辨識，不是本機韌體或物理位置的實測確認。\n依據：$QCOM_GPU_REFERENCE"
                 else if (corroborated) "驅動標籤及可讀 driver / compatible 綁定共同指向 GPU；依來源定義換算，仍未確認物理位置。"
                 else "GPU／KGSL 名稱及參考介面僅為線索；缺少本機驅動綁定或型號來源驗證，排除摘要。",
                 if (localMapped) "gpu-local-dt" else if (documentedQcom) "gpu-qcom-documented-label" else if (corroborated) "gpu-binding" else "gpu-unconfirmed",
@@ -87,7 +87,7 @@ class TemperatureClassifier(private val verified: List<VerifiedTemperatureRule> 
             "名稱及可讀設定不足以辨識用途；保留原文與原始值，不納入溫度摘要。", "unknown", convertedUnit = TemperatureUnit.RAW)
     }
     companion object {
-        // Exact catalog models, not a thermal_zone-number mapping. Only this series has user source evidence.
+        // Exact models, not a thermal_zone number mapping. What the label video stands for is known for this series only.
         private val S26_ULTRA_MODELS = setOf("SM-S9480", "SM-S948B", "SM-S948C", "SM-S948N", "SM-S948Q", "SM-S948U", "SM-S948U1", "SM-S948W", "SM-S948Z")
         const val QCOM_TSENS_REFERENCE = "https://github.com/torvalds/linux/blob/v6.12/Documentation/devicetree/bindings/thermal/qcom-tsens.yaml"
         const val QCOM_GPU_REFERENCE = "https://android.googlesource.com/kernel/common/+/refs/tags/android16-6.12-2025-09_r1/arch/arm64/boot/dts/qcom/sm8550.dtsi"

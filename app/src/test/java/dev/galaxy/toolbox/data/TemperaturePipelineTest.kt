@@ -144,7 +144,7 @@ class TemperaturePipelineTest {
         assertNull(failed.celsius)
         assertEquals(42.0, failed.lastGoodCelsius!!, .0001)
         assertEquals(at, failed.lastSuccessAtMs)
-        assertEquals("權限不足", failed.displayValue(at + 2000))
+        assertEquals("系統不允許讀取", failed.displayValue(at + 2000))
         assertEquals(listOf(42.0, null), history.series()[cpu.sensor.id]!!.map { it.celsius })
     }
     @Test fun cpuSummaryUsesOnlyFreshIdentifiedMeasurements() {
@@ -167,7 +167,7 @@ class TemperaturePipelineTest {
         val hwmon = reading("gpu", "60000", TemperatureSource.HWMON, "/hwmon0/temp1_input", mapOf("compatible" to "qcom,kgsl-3d0"))
         assertEquals(thermal, TemperatureSelection.summary(listOf(hwmon, thermal), at).gpu)
     }
-    @Test fun historyKeepsBatterySourcesSeparateAndPrunesFiveMinutes() {
+    @Test fun historyKeepsBatterySourcesSeparateAndPrunesAnHour() {
         val api = reading("battery", "320", TemperatureSource.BATTERY_API, "Android/temperature")
         val secondary = reading("battery", "45000", path = "/thermal_zone9/temp")
         val history = TemperatureHistory()
@@ -175,7 +175,10 @@ class TemperaturePipelineTest {
         assertEquals(listOf(32.0), history.series()[api.sensor.id]!!.map { it.celsius })
         assertEquals(listOf(45.0), history.series()[secondary.sensor.id]!!.map { it.celsius })
         history.update(listOf(api.copy(attemptedAtMs = at + 300001)), at + 300001)
-        assertEquals(1, history.series()[api.sensor.id]!!.size)
+        assertEquals(2, history.series()[api.sensor.id]!!.size)
+        assertEquals(1, history.series()[secondary.sensor.id]!!.size)
+        history.update(listOf(api.copy(attemptedAtMs = at + 3600001)), at + 3600001)
+        assertEquals(2, history.series()[api.sensor.id]!!.size)
         assertTrue(history.series()[secondary.sensor.id]!!.isEmpty())
     }
     @Test fun sectionPartitionKeepsEachSensorOnceAndInvalidItemsInDiagnostics() {
@@ -189,7 +192,8 @@ class TemperaturePipelineTest {
     @Test fun systemThermalLabelsFollowApi29ConstantsWithoutClaimingNoThrottling() {
         assertEquals("未回報熱壓力", SystemThermalReading(0, TemperatureReadStatus.OK, at).title(at))
         assertEquals("關機等級", SystemThermalReading(6, TemperatureReadStatus.OK, at).title(at))
-        assertEquals("不支援", SystemThermalReading(status = TemperatureReadStatus.UNSUPPORTED).title(at))
+        assertEquals("此裝置未提供", SystemThermalReading(status = TemperatureReadStatus.UNSUPPORTED).title(at))
+        assertEquals("需要 Android 10 以上", SystemThermalReading(status = TemperatureReadStatus.NEEDS_NEWER_ANDROID).title(at))
         assertEquals("已過期", SystemThermalReading(0, TemperatureReadStatus.OK, at).title(at + 10001))
         assertFalse(SystemThermalReading.EXPLANATION.contains("無熱節流"))
     }
@@ -235,6 +239,9 @@ class TemperaturePipelineTest {
         val reading = ThermalProbe(listOf(root), files).sample(at).single()
         assertEquals(TemperatureReadStatus.PERMISSION_DENIED, reading.status)
         assertNull(reading.celsius)
+        assertEquals("only exported reports name the error of the system", "errno=13", reading.failure)
+        assertEquals("", reading.statusDetail)
+        assertEquals("$at", reading.sensor.metadata[TemperatureDescriptor.DISCOVERED_AT])
     }
     @Test fun inaccessibleHwmonTypeDoesNotAssumeCelsius() {
         val root = temporary.newFolder()
@@ -267,4 +274,5 @@ class TemperaturePipelineTest {
         assertEquals(43.0, probe.sample(at + 2000).single().celsius!!, .0001)
         assertEquals(afterDiscovery, listings)
     }
+    private val TimePoint.celsius get() = value
 }

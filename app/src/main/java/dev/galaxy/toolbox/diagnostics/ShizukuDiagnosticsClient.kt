@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import dev.galaxy.toolbox.data.ExplainedFailure
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -69,7 +70,7 @@ class ShizukuDiagnosticsClient(context: Context, private val permissionResult: (
     fun requestPermission() { Shizuku.requestPermission(REQUEST_CODE) }
 
     suspend fun collect(kind: ProbeKind): PrivilegedSnapshot {
-        check(refresh().connection == ShizukuConnection.READY) { "Shizuku 尚未授權或已斷線" }
+        if (refresh().connection != ShizukuConnection.READY) throw ExplainedFailure("Shizuku 尚未授權或已斷線")
         val worker = Executors.newSingleThreadExecutor()
         return try {
             val remote = try { withTimeout(30_000) { suspendCancellableCoroutine<IReadOnlyDiagnostics> { continuation ->
@@ -88,7 +89,7 @@ class ShizukuDiagnosticsClient(context: Context, private val permissionResult: (
                 continuation.invokeOnCancellation { disconnect() }
                 try { Shizuku.bindUserService(args, connection) }
                 catch (e: Exception) { if (continuation.isActive) continuation.resumeWithException(e) }
-            } } } catch (_: TimeoutCancellationException) { throw IllegalStateException("Shizuku 讀取服務連線逾時；請確認服務仍在執行後重試") }
+            } } } catch (_: TimeoutCancellationException) { throw ExplainedFailure("Shizuku 讀取服務連線逾時；請確認服務仍在執行後重試") }
             // Binder calls are blocking. Cancellation explicitly destroys the short-lived service,
             // so a timeout/background transition can interrupt a blocked remote call.
             try { withTimeout(20_000) { suspendCancellableCoroutine { continuation ->
@@ -100,7 +101,7 @@ class ShizukuDiagnosticsClient(context: Context, private val permissionResult: (
                         if (continuation.isActive) continuation.resume(parsed)
                     } catch (e: Exception) { if (continuation.isActive) continuation.resumeWithException(e) }
                 }
-            } } } catch (_: TimeoutCancellationException) { throw IllegalStateException("Shizuku 資料讀取逾時；請重試，若持續發生可查看 Shizuku 的服務紀錄") }
+            } } } catch (_: TimeoutCancellationException) { throw ExplainedFailure("Shizuku 資料讀取逾時；請重試，若持續發生可查看 Shizuku 的服務紀錄") }
         } finally { disconnect(); worker.shutdownNow() }
     }
     fun disconnect() {

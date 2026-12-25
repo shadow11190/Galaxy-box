@@ -1,0 +1,30 @@
+<resources>
+    <!-- Neutral white: WidgetGlass and WidgetRing color these shapes for each widget. -->
+    <color name="widget_paint">#FFFFFFFF</color>
+    <!-- Before the first values are there: neutral glass that suits every wallpaper. -->
+    <color name="widget_loading_film">#73262B34</color>
+    <color name="widget_loading_edge">#3DFFFFFF</color>
+    <color name="widget_touch">#4D9AA4B4</color>
+    <color name="widget_sheen_top">#1AFFFFFF</color>
+    <color name="widget_sheen_middle">#05FFFFFF</color>
+    <color name="widget_sheen_bottom">#0FFFFFFF</color>
+    <!-- Light on the edge of the glass: the thin line and one step of the glow below it, in the corner and a third of the way along the edge. -->
+    <color name="widget_light_line">#47FFFFFF</color>
+    <color name="widget_light_line_far">#17FFFFFF</color>
+    <color name="widget_light_glow">#06FFFFFF</color>
+    <color name="widget_light_glow_far">#02FFFFFF</color>
+    <color name="widget_light_none">#00FFFFFF</color>
+
+    <color name="widget_on_dark">#FFFFFFFF</color>
+    <color name="widget_on_dark_secondary">#EBFFFFFF</color>
+    <color name="widget_on_dark_tertiary">#CCFFFFFF</color>
+    <!-- Strong enough to read the text for a while after somebody changed a dark wallpaper to a bright one, or the other way round. -->
+    <color name="widget_on_dark_shadow">#A6000000</color>
+    <!-- Behind the glass of white text while the wallpaper is already bright, see widget_glass_veiled.xml. WidgetGlass.veil sets the strength. -->
+    <color name="widget_veil">#FF000000</color>
+    <color name="widget_on_light">#F210151C</color>
+    <color name="widget_on_light_secondary">#D910151C</color>
+    <color name="widget_on_light_tertiary">#B810151C</color>
+    <!-- Weaker than the dark one: any stronger it looks like a white border around dark letters. -->
+    <color name="widget_on_light_shadow">#66FFFFFF</color>
+</resources>

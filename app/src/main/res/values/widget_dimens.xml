@@ -1,0 +1,19 @@
+<resources>
+    <!-- Before Android 12 there is no system value; launchers of that time do not cut widgets themselves. -->
+    <dimen name="widget_corner_radius">24dp</dimen>
+    <dimen name="widget_edge_width">0.7dp</dimen>
+    <!-- How far the steps of the glow reach inwards. -->
+    <dimen name="widget_light_width_1">1.2dp</dimen>
+    <dimen name="widget_light_width_2">1.8dp</dimen>
+    <dimen name="widget_light_width_3">2.5dp</dimen>
+    <dimen name="widget_light_width_4">3.3dp</dimen>
+    <dimen name="widget_light_width_5">4.2dp</dimen>
+    <dimen name="widget_light_width_6">5.2dp</dimen>
+    <dimen name="widget_light_width_7">6.4dp</dimen>
+    <!-- The straight parts begin a little inside of the corner's window, where nobody sees it: no gap shows when a home screen scales the widget. -->
+    <dimen name="widget_light_overlap">-4dp</dimen>
+    <!-- Larger than any round corner, so one corner of the shape fills its window. -->
+    <dimen name="widget_light_shape">120dp</dimen>
+    <!-- Text shadows are given in pixels, so every density needs its own number. -->
+    <item name="widget_text_shadow_radius" type="dimen" format="float">2.5</item>
+</resources>

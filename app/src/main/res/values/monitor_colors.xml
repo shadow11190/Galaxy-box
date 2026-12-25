@@ -1,0 +1,7 @@
+<resources>
+    <!-- The floating monitor lies on top of other apps, so it is dark and readable whatever the theme is. -->
+    <color name="monitor_panel">#EC15232F</color>
+    <color name="monitor_panel_edge">#559BD9FF</color>
+    <color name="monitor_panel_text">#FFFFFFFF</color>
+    <color name="monitor_panel_touch">#4D9BD9FF</color>
+</resources>

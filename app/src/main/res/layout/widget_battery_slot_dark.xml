@@ -1,0 +1,27 @@
+<!-- One device of the battery bar: a dial with the name in or below its opening. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_battery_slot"
+    android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center_vertical">
+        <FrameLayout android:id="@+id/widget_battery_ring" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal" android:importantForAccessibility="no">
+            <ImageView android:id="@+id/widget_ring_track" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:adjustViewBounds="true" android:src="@drawable/widget_ring_track" android:importantForAccessibility="no" />
+            <ImageView android:id="@+id/widget_ring_arc" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:adjustViewBounds="true" android:src="@drawable/widget_ring_arc" android:importantForAccessibility="no" />
+            <ImageView android:id="@+id/widget_ring_ends" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:adjustViewBounds="true" android:src="@drawable/widget_ring_ends" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <LinearLayout android:id="@+id/widget_battery_texts" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal" android:orientation="vertical" android:gravity="center_horizontal">
+            <ImageView android:id="@+id/widget_battery_glyph" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:adjustViewBounds="true" android:src="@drawable/ic_widget_phone" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/widget_battery_value" style="@style/WidgetText.OnDark.Strong" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+        <FrameLayout android:id="@+id/widget_foot" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="top">
+            <TextView android:id="@+id/widget_battery_name" style="@style/WidgetText.OnDark" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:gravity="center" />
+        </FrameLayout>
+    </FrameLayout>
+</FrameLayout>

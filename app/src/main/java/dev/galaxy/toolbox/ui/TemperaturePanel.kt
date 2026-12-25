@@ -1,8 +1,6 @@
 package dev.galaxy.toolbox.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
@@ -17,25 +15,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import dev.galaxy.toolbox.ToolboxState
-import dev.galaxy.toolbox.data.TemperatureHistory
 import dev.galaxy.toolbox.model.*
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.ceil
-import kotlin.math.floor
-import kotlin.math.log10
-import kotlin.math.pow
 
 internal fun LazyListScope.temperatureItems(state: ToolboxState, expanded: List<String>, onToggle: (String) -> Unit,
     onSensor: (String) -> Unit, onRescan: () -> Unit) {
@@ -48,9 +42,14 @@ internal fun LazyListScope.temperatureItems(state: ToolboxState, expanded: List<
         }
     }
     val sections = TemperatureSections.build(state.temperatures, state.temperatureNowMs)
+    val empty = when {
+        state.temperatureSourcesRead -> "這一類目前沒有測點"
+        state.monitorError != null -> MissingValue.FAILED
+        else -> MissingValue.READING
+    }
     item(key = "temperature-identified-heading", contentType = "heading") { GalaxyText("分類感測器", style = GalaxyTypography.titleLarge) }
     sections.filterNot { it.advanced }.forEach { section ->
-        temperatureSection(section, section.id in expanded, onToggle, onSensor, state.temperatureNowMs)
+        temperatureSection(section, empty, section.id in expanded, onToggle, onSensor, state.temperatureNowMs)
     }
     item(key = "temperature-diagnostics-heading", contentType = "heading") {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -59,15 +58,16 @@ internal fun LazyListScope.temperatureItems(state: ToolboxState, expanded: List<
         }
     }
     sections.filter { it.advanced }.forEach { section ->
-        temperatureSection(section, section.id in expanded, onToggle, onSensor, state.temperatureNowMs)
+        temperatureSection(section, empty, section.id in expanded, onToggle, onSensor, state.temperatureNowMs)
     }
 }
 
-private fun LazyListScope.temperatureSection(section: TemperatureSection, expanded: Boolean, onToggle: (String) -> Unit,
+/** Without readings an open section says [empty]. */
+private fun LazyListScope.temperatureSection(section: TemperatureSection, empty: String, expanded: Boolean, onToggle: (String) -> Unit,
     onSensor: (String) -> Unit, nowMs: Long) {
     item(key = "temperature-section-${section.id}", contentType = "temperature-section") {
         val language = LocalAppLanguage.current
-        GlassCard(Modifier.fillMaxWidth(), shape = GalaxyShapes.medium) {
+        AppCard(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().clickable(role = Role.Button,
                 onClickLabel = AppText.translate(if (expanded) "收合${section.title}" else "展開${section.title}", language)) { onToggle(section.id) }.padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -78,9 +78,9 @@ private fun LazyListScope.temperatureSection(section: TemperatureSection, expand
         }
     }
     if (expanded) {
-        if (section.readings.isEmpty()) item(key = "temperature-empty-${section.id}", contentType = "empty") { GalaxyText("無可用資料", color = Muted, style = GalaxyTypography.bodySmall) }
+        if (section.readings.isEmpty()) item(key = "temperature-empty-${section.id}", contentType = "empty") { GalaxyText(empty, color = Muted, style = GalaxyTypography.bodySmall) }
         items(section.readings.chunked(2), key = { "temperature-${it.first().sensor.id}" }, contentType = { "temperature-reading-pair" }) { pair ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(LocalAppDesignTokens.current.sectionGap)) {
                 pair.forEach { reading -> Box(Modifier.weight(1f)) { TemperatureCompactRow(reading, nowMs) { onSensor(reading.sensor.id) } } }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
@@ -91,29 +91,52 @@ private fun LazyListScope.temperatureSection(section: TemperatureSection, expand
 @Composable internal fun TemperatureSummaryCard(state: ToolboxState, onSensor: (String) -> Unit = {}, onAll: (() -> Unit)? = null) {
     val language = LocalAppLanguage.current
     val summary = TemperatureSelection.summary(state.temperatures, state.temperatureNowMs)
-    var systemDetail by remember { mutableStateOf(false) }
-    var socDetail by remember { mutableStateOf(false) }
+    var systemDetail by rememberSaveable { mutableStateOf(false) }
+    var socDetail by rememberSaveable { mutableStateOf(false) }
     val socDiagnostics = SocTemperatureDiagnostics.build(state.temperatures, state.temperatureNowMs)
     var selected by rememberSaveable { mutableStateOf("CPU") }
+    fun missing(group: TemperatureGroup) = TemperatureAvailability.explain(group, state.temperatures, state.temperatureSourcesRead, state.temperatureNowMs)
+        ?: MissingValue.FAILED.takeIf { state.monitorError != null }
     InfoCard("溫度摘要") {
-        val tiles = listOf(Triple("CPU", "CPU 測點最高溫", summary.cpu), Triple("SoC", "SoC 相關測點最高溫", summary.soc),
-            Triple("GPU", "GPU", summary.gpu), Triple("電池", "電池", summary.battery))
-        val columns = if (LocalConfiguration.current.fontScale > 1.3f) 1 else 2
-        tiles.chunked(columns).forEach { group ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                group.forEach { (component, title, reading) ->
-                    Box(Modifier.weight(1f)) { SummaryTemperature(title, reading, state.temperatureNowMs, selected == component) { selected = component } }
+        val tiles = listOf(Triple(TemperatureGroup.CPU, "CPU 測點最高溫", summary.cpu), Triple(TemperatureGroup.SOC, "SoC 相關測點最高溫", summary.soc),
+            Triple(TemperatureGroup.GPU, "GPU", summary.gpu), Triple(TemperatureGroup.BATTERY, "電池", summary.battery))
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val unit = LocalTemperatureDisplayUnit.current
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val gap = 10.dp
+            val usual = GalaxyTypography.headlineSmall.copy(fontWeight = FontWeight.Medium)
+            val longest = tiles.mapNotNull { it.third }.maxOfOrNull { reading ->
+                measurer.measure(TemperatureText.display(AppText.translate(reading.displayValue(state.temperatureNowMs), language), unit), usual, softWrap = false, maxLines = 1).size.width
+            } ?: 0
+            fun room(columns: Int) = with(density) { ((maxWidth - gap * (columns - 1)) / columns - TemperatureTilePadding * 2).toPx() }
+            // A number stays in one line with its unit: in a narrow window all of them get a little smaller, and below that each tile gets a line of its own.
+            val columns = if (LocalConfiguration.current.fontScale > 1.3f || longest > room(2) * 1.35f) 1 else 2
+            val value = if (longest > room(columns)) usual.shrunk(room(columns) / longest * .98f, density) else usual
+            Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                tiles.chunked(columns).forEach { group ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        group.forEach { (component, title, reading) ->
+                            Box(Modifier.weight(1f)) {
+                                SummaryTemperature(title, reading, if (reading == null) missing(component) else null, value, state.temperatureNowMs,
+                                    selected == component.title) { selected = component.title }
+                            }
+                        }
+                    }
                 }
             }
         }
-        val active = tiles.first { it.first == selected }.third
-        Column(Modifier.fillMaxWidth().background(Navy.copy(alpha = .45f), GalaxyShapes.medium).padding(14.dp),
+        val (component, _, active) = tiles.first { it.first.title == selected }
+        Column(Modifier.fillMaxWidth().background(LocalAppDesignTokens.current.insetSurface, GalaxyShapes.medium).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             GalaxyText("$selected · 溫度趨勢", style = GalaxyTypography.titleSmall)
-            if (active == null) GalaxyText(if (selected == "SoC") socDiagnostics.explanation else "無可用資料；等待此元件的有效來源。", color = Muted, style = GalaxyTypography.bodySmall)
-            else {
+            if (active == null) {
+                val reason = missing(component)
+                GalaxyText(if (reason != null && reason != MissingValue.FAILED && component == TemperatureGroup.SOC) socDiagnostics.explanation else reason ?: "正在讀取溫度感測器",
+                    color = Muted, style = GalaxyTypography.bodySmall)
+            } else {
                 GalaxyText("${active.sensor.rawName} · ${sourceTitle(active.sensor.source)}", color = Muted, style = GalaxyTypography.labelSmall)
-                TemperatureTrend(state.temperatureHistory[active.sensor.id].orEmpty(), state.temperatureNowMs)
+                TemperatureTrend("$selected · 溫度趨勢", state.temperatureHistory[active.sensor.id].orEmpty(), state.temperatureNowMs)
                 GalaxyText("各測點獨立記錄，來源切換不拼接曲線。", color = Muted, style = GalaxyTypography.labelSmall)
                 GalaxyTextButton(onClick = { onSensor(active.sensor.id) }) { GalaxyText("查看原始資料與來源") }
             }
@@ -197,17 +220,18 @@ private fun LazyListScope.temperatureSection(section: TemperatureSection, expand
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun SystemThermalDetailSheet(reading: SystemThermalReading, nowMs: Long, onDismiss: () -> Unit) {
+    val language = LocalAppLanguage.current
     GalaxyBottomSheet(onDismissRequest = onDismiss, containerColor = Panel) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             GalaxyText("系統熱狀態", style = GalaxyTypography.titleLarge)
             DetailField("原始名稱與 API", SystemThermalReading.SOURCE)
-            DetailField("原始值／單位", "${reading.level ?: "未提供"} · 系統熱壓力等級（不是 °C）")
+            DetailField("原始值／單位", "${reading.level ?: MissingValue.reason(reading.status, 10)} · 系統熱壓力等級（不是 °C）")
             DetailField("對應結果／狀態", "${reading.title(nowMs)} / ${reading.status.title}")
             DetailField("分類、依據與可信程度", "系統狀態；高可信度：Android 公開 API 常數。Android 10 / API 29 起支援。")
-            DetailField("本次嘗試／最後成功讀取", "${temperatureTime(reading.atMs, true)}\n${temperatureTime(reading.lastSuccessAtMs, true)}")
+            DetailField("本次嘗試／最後成功讀取", "${temperatureDate(reading.atMs, language)}\n${temperatureDate(reading.lastSuccessAtMs, language)}")
             DetailField("溫度摘要／最高溫資格", "不參與攝氏溫度計算，於摘要獨立呈現狀態。")
             GalaxyText(SystemThermalReading.EXPLANATION, color = Muted)
-            DetailField("熱壓力預估 API／原始值", "${ThermalHeadroomReading.SOURCE}\n${reading.headroom.value ?: "未提供"} · 無單位\n${reading.headroom.display(nowMs)} · 更新 ${temperatureTime(reading.headroom.atMs, true)}")
+            DetailField("熱壓力預估 API／原始值", "${ThermalHeadroomReading.SOURCE}\n${reading.headroom.value ?: MissingValue.reason(reading.headroom.status, 11)} · 無單位\n${reading.headroom.display(nowMs)} · 更新 ${temperatureDate(reading.headroom.atMs, language)}")
             GalaxyText(ThermalHeadroomReading.EXPLANATION, color = Muted)
             DetailField("裝置回報的預估門檻 · API 35+", reading.headroom.thresholds.entries.sortedBy { it.key }.joinToString("\n") {
                 "${SystemThermalReading.labels.getOrNull(it.key) ?: it.key.toString()}：${it.value}"
@@ -219,23 +243,28 @@ private fun LazyListScope.temperatureSection(section: TemperatureSection, expand
     }
 }
 
-@Composable private fun SummaryTemperature(title: String, reading: TemperatureReading?, nowMs: Long, selected: Boolean, onSelect: () -> Unit) {
+private val TemperatureTilePadding = 12.dp
+
+/** Without a [reading] there is a dash with the [missing] reason below it; if there is none yet, the sources are still being read. */
+@Composable private fun SummaryTemperature(title: String, reading: TemperatureReading?, missing: String?, valueStyle: TextStyle, nowMs: Long, selected: Boolean, onSelect: () -> Unit) {
     val language = LocalAppLanguage.current
     Column(Modifier.fillMaxWidth().clip(GalaxyShapes.medium)
-        .background(Navy.copy(alpha = .45f), GalaxyShapes.medium)
-        .border(1.dp, if (selected) Mint.copy(alpha = .5f) else Color.Transparent, GalaxyShapes.medium)
+        .background(LocalAppDesignTokens.current.insetSurface, GalaxyShapes.medium)
         .clickable(role = Role.Button, onClickLabel = AppText.translate("切換$title 趨勢", language), onClick = onSelect)
-        .padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        GalaxyText(title, color = Muted, style = GalaxyTypography.labelMedium)
-        GalaxyText(reading?.displayValue(nowMs) ?: "無可用資料", fontWeight = FontWeight.Medium,
-            style = if (reading == null) GalaxyTypography.titleMedium else GalaxyTypography.headlineSmall)
-        GalaxyText(reading?.let { "${it.sensor.rawName}\n${sourceTitle(it.sensor.source)} · ${temperatureTime(it.lastSuccessAtMs)}" } ?: "等待可辨識且有效的來源",
+        .padding(TemperatureTilePadding), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        GalaxyText(title, color = if (selected) Mint else Muted, style = GalaxyTypography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+        if (reading == null) GalaxyText(if (missing == null) MissingValue.READING else "—", fontWeight = FontWeight.Medium, style = GalaxyTypography.titleMedium)
+        else GalaxyText(reading.displayValue(nowMs), maxLines = 1, softWrap = false, style = valueStyle)
+        GalaxyText(reading?.let { "${it.sensor.rawName}\n${sourceTitle(it.sensor.source)} · ${temperatureTime(it.lastSuccessAtMs)}" } ?: missing ?: "正在讀取溫度感測器",
             color = Muted, style = GalaxyTypography.labelSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        if (reading?.sensor?.classification?.confidence == EvidenceConfidence.LOW)
+            GalaxyText("推測 · 低可信度", fontWeight = FontWeight.Medium, style = GalaxyTypography.labelSmall)
     }
 }
 
 @Composable private fun TemperatureCompactRow(reading: TemperatureReading, nowMs: Long, onClick: () -> Unit) {
-    GlassCard(Modifier.fillMaxWidth(), shape = GalaxyShapes.medium, onClick = onClick) {
+    AppCard(Modifier.fillMaxWidth(), onClick = onClick) {
       Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         GalaxyText(reading.sensor.rawName, color = Muted, style = GalaxyTypography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         GalaxyText(reading.displayValue(nowMs), Modifier.fillMaxWidth(), textAlign = TextAlign.End, style = GalaxyTypography.titleMedium)
@@ -247,6 +276,7 @@ private fun LazyListScope.temperatureSection(section: TemperatureSection, expand
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun TemperatureDetailSheet(reading: TemperatureReading, points: List<TemperaturePoint>, nowMs: Long, onDismiss: () -> Unit) {
     val c = reading.sensor.classification
+    val language = LocalAppLanguage.current
     GalaxyBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Panel) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 36.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             GalaxyText(c.title, style = GalaxyTypography.titleLarge)
@@ -258,17 +288,23 @@ private fun LazyListScope.temperatureSection(section: TemperatureSection, expand
             DetailField("轉換後值", reading.celsius?.let { "${String.format(Locale.ROOT, "%.3f", it)} °C" } ?: "未轉換／不適用；保留原始值")
             DetailField("資料種類／分類", "${c.kind.title} / ${c.group.title}")
             DetailField("辨識依據／可信程度", "${c.basis}\n${c.confidence.title}\n規則：${c.ruleId}")
-            DetailField("本次讀取狀態", "${reading.effectiveStatus(nowMs).title}\n${reading.statusDetail}")
-            DetailField("本次嘗試／最後成功讀取", "${temperatureTime(reading.attemptedAtMs, true)}\n${temperatureTime(reading.lastSuccessAtMs, true)}")
+            DetailField("本次讀取狀態", listOf(reading.effectiveStatus(nowMs).title, reading.statusDetail).filter { it.isNotBlank() }.joinToString("\n"))
+            DetailField("本次嘗試／最後成功讀取", "${temperatureDate(reading.attemptedAtMs, language)}\n${temperatureDate(reading.lastSuccessAtMs, language)}")
             if (reading.effectiveStatus(nowMs) != TemperatureReadStatus.OK && reading.lastGoodCelsius != null)
                 DetailField("上次有效溫度（過期，非本次讀值）", "${String.format(Locale.ROOT, "%.1f °C", reading.lastGoodCelsius)} · ${temperatureTime(reading.lastSuccessAtMs)}")
             DetailField("摘要／最高溫資格", if (reading.usableInSummary(nowMs)) "本次允許；${c.group.title} 依摘要優先規則選取"
                 else if (c.summaryEligible) "規則允許，但本次失效或過期，排除統計" else "排除；${c.basis}")
-            DetailField("摘要選擇規則", "電池只採 Android 電池 API。CPU／SoC 分類各取有效最高測點，互不替代。GPU 順序：機型驗證規則 → 本機裝置樹綁定 → 驅動綁定 thermal → 公開 Qualcomm 類型與本機 SoC 佐證 → 驅動綁定 hwmon → 本機 compatible 佐證的 KGSL。相同優先序依原始名稱、來源 ID 固定選取；不挑最高或平均。有效資料上限 10 秒。")
-            if (c.kind == TemperatureKind.MEASUREMENT) TemperatureTrend(points, nowMs)
+            DetailField("摘要選擇規則", "電池只採 Android 電池 API。CPU 取有效最高測點。SoC 先比可信度，再取其中最高測點；低可信度的測點只在沒有其他來源時採用。CPU 與 SoC 互不替代。GPU 順序：機型驗證規則 → 本機裝置樹綁定 → 驅動綁定 thermal → 公開 Qualcomm 類型與本機 SoC 佐證 → 驅動綁定 hwmon → 本機 compatible 佐證的 KGSL。相同優先序依原始名稱、來源 ID 固定選取；不挑最高或平均。有效資料上限 10 秒。")
+            if (c.kind == TemperatureKind.MEASUREMENT) {
+                GalaxyText("溫度趨勢", fontWeight = FontWeight.Medium)
+                TemperatureTrend("${reading.sensor.rawName} · 溫度趨勢", points, nowMs)
+            }
             if (reading.sensor.metadata.isNotEmpty()) {
                 GalaxyText("可讀驅動／裝置設定（探索時快照）", fontWeight = FontWeight.Medium)
-                reading.sensor.metadata.forEach { (key, value) -> DetailField(key, value) }
+                reading.sensor.metadata.forEach { (key, value) ->
+                    if (key == TemperatureDescriptor.DISCOVERED_AT) DetailField("探索時間", temperatureDate(value.toLongOrNull(), language))
+                    else DetailField(key, value)
+                }
             }
             if (reading.sensor.reference.isNotBlank()) DetailField("介面依據", reading.sensor.reference)
             GalaxyTextButton(onClick = onDismiss) { GalaxyText("關閉") }
@@ -283,88 +319,17 @@ private fun LazyListScope.temperatureSection(section: TemperatureSection, expand
     }
 }
 
-@Composable private fun TemperatureTrend(points: List<TemperaturePoint>, nowMs: Long) {
-    val temperatureUnit = LocalTemperatureDisplayUnit.current
-    val visible = points.filter { it.atMs in (nowMs - TemperatureHistory.WINDOW_MS)..nowMs }
-    val valid = visible.mapNotNull { it.celsius?.takeIf(Double::isFinite) }
-    GalaxyText("最近五分鐘 · 此來源", fontWeight = FontWeight.Medium)
-    if (valid.isEmpty()) GalaxyText("無有效溫度樣本", color = Muted) else {
-        val minimum = valid.min()
-        val maximum = valid.max()
-        GalaxyText(String.format(Locale.ROOT, "最小 %.1f °C · 最大 %.1f °C", minimum, maximum), color = Muted, style = GalaxyTypography.bodySmall)
-        val axis = TemperatureTrendAxis.from(minimum, maximum)
-        val axisColor = Muted
-        val trendColor = Mint
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.width(44.dp).height(112.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                axis.ticksDescending.forEach { value ->
-                    GalaxyText(axis.label(TemperatureText.displayNumber(value, temperatureUnit)), Modifier.fillMaxWidth(), color = axisColor,
-                        textAlign = TextAlign.End, style = GalaxyTypography.labelSmall, maxLines = 1)
-                }
-            }
-            Spacer(Modifier.width(6.dp))
-            Canvas(Modifier.weight(1f).height(112.dp)) {
-                axis.ticksDescending.forEach { value ->
-                    val y = (size.height * (axis.maximum - value) / axis.span).toFloat()
-                    drawLine(axisColor.copy(alpha = .23f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
-                }
-                listOf(0f, .5f, 1f).forEach { fraction ->
-                    val x = size.width * fraction
-                    drawLine(axisColor.copy(alpha = .13f), Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
-                }
-                var previous: Pair<TemperaturePoint, Offset>? = null
-                visible.forEach { point ->
-                    val value = point.celsius
-                    if (value == null || !value.isFinite()) previous = null else {
-                        val position = Offset(((point.atMs - (nowMs - TemperatureHistory.WINDOW_MS)).toFloat() / TemperatureHistory.WINDOW_MS * size.width),
-                            (size.height * (axis.maximum - value) / axis.span).toFloat().coerceIn(0f, size.height))
-                        previous?.takeIf { point.atMs - it.first.atMs <= TemperatureHistory.MAX_CONNECTED_GAP_MS }
-                            ?.let { drawLine(trendColor, it.second, position, 2.dp.toPx()) }
-                        drawCircle(trendColor, 1.5.dp.toPx(), position)
-                        previous = point to position
-                    }
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth()) {
-            Spacer(Modifier.width(50.dp))
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
-                listOf("−5 分", "−2.5 分", "現在").forEach { label ->
-                    GalaxyText(label, color = axisColor, style = GalaxyTypography.labelSmall)
-                }
-            }
-        }
-        GalaxyText("縱軸：${if (temperatureUnit == TemperatureDisplayUnit.CELSIUS) "°C" else "°F"} · 橫軸：距今時間。失敗或停止輪詢的時段留空，不補 0。", color = Muted, style = GalaxyTypography.bodySmall)
-    }
+@Composable private fun TemperatureTrend(name: String, points: List<TemperaturePoint>, nowMs: Long) {
+    val unit = LocalTemperatureDisplayUnit.current
+    RecentTrend(name, points, nowMs, TemperatureQuantity(unit), "無有效溫度樣本",
+        "縱軸：${if (unit == TemperatureDisplayUnit.CELSIUS) "°C" else "°F"} · 橫軸：距今時間。失敗或停止輪詢的時段留空，不補 0。")
 }
 
-internal data class TemperatureTrendAxis(val minimum: Double, val maximum: Double, val step: Double) {
-    val span: Double get() = maximum - minimum
-    val ticksDescending: List<Double> get() = (0..((span / step).toInt())).map { maximum - it * step }
-    fun label(value: Double): String = String.format(Locale.ROOT, if (step < 1.0) "%.1f°" else "%.0f°", value)
-
-    companion object {
-        fun from(minimum: Double, maximum: Double): TemperatureTrendAxis {
-            require(minimum.isFinite() && maximum.isFinite() && minimum <= maximum)
-            val rough = (maximum - minimum).coerceAtLeast(1.0) / 4.0
-            val magnitude = 10.0.pow(floor(log10(rough)))
-            val fraction = rough / magnitude
-            val step = magnitude * when {
-                fraction <= 1.0 -> 1.0
-                fraction <= 2.0 -> 2.0
-                fraction <= 5.0 -> 5.0
-                else -> 10.0
-            }
-            val lower = floor((minimum - step * .25) / step) * step
-            val upper = ceil((maximum + step * .25) / step) * step
-            return TemperatureTrendAxis(lower, upper, step)
-        }
-    }
-}
-
-internal fun temperatureTime(time: Long?, date: Boolean = false): String = time?.let {
-    Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern(if (date) "MM/dd HH:mm:ss" else "HH:mm:ss"))
-} ?: "尚無成功讀值"
+private const val NEVER_READ = "尚無成功讀值"
+internal fun temperatureTime(time: Long?): String = time?.let {
+    Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm:ss"))
+} ?: NEVER_READ
+internal fun temperatureDate(time: Long?, language: AppLanguage): String = time?.let { readingTime(it, language) } ?: NEVER_READ
 private fun sourceTitle(source: TemperatureSource) = when (source) {
     TemperatureSource.BATTERY_API -> "Android 電池 API"
     TemperatureSource.THERMAL -> "thermal temp"

@@ -1,15 +1,28 @@
 package dev.galaxy.toolbox.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.style.TextAlign
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
 import top.yukonga.miuix.kmp.window.WindowDialog
 
@@ -34,19 +47,23 @@ internal fun MiuixConfirmationDialog(
     MiuixContentDialog(
         show = show,
         title = title,
-        summary = message,
         onDismissRequest = onDismissRequest,
         onDismissFinished = onDismissFinished,
         hostedByMiuixScaffold = hostedByMiuixScaffold,
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(text = AppText.translate(cancelLabel, language), onClick = onDismissRequest, modifier = Modifier.weight(1f))
-            TextButton(
-                text = AppText.translate(confirmLabel, language),
-                onClick = onConfirm,
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-            )
+        // MIUIX does not scroll its own summary: large text in a low window would push the buttons out of reach.
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            GalaxyText(message, Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
+                color = DialogDefaults.summaryColor(), fontSize = MiuixTheme.textStyles.body1.fontSize, textAlign = TextAlign.Center)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(text = AppText.translate(cancelLabel, language), onClick = onDismissRequest, modifier = Modifier.weight(1f))
+                TextButton(
+                    text = AppText.translate(confirmLabel, language),
+                    onClick = onConfirm,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                )
+            }
         }
     }
 }
@@ -110,6 +127,10 @@ internal fun MiuixContentSheet(
 ) {
     val language = LocalAppLanguage.current
     val displayedTitle = title?.let { AppText.translate(it, language) }
+    // The sheets leave room for a narrow gesture bar themselves. Three buttons or the cameras of a small outer screen need more.
+    val reachable: @Composable () -> Unit = {
+        Box(Modifier.clearOfSides(margin = 12.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).exclude(WindowInsets(bottom = 24.dp)))) { content() }
+    }
     if (hostedByMiuixScaffold) {
         OverlayBottomSheet(
             show = show,
@@ -118,7 +139,7 @@ internal fun MiuixContentSheet(
             onDismissRequest = onDismissRequest,
             onDismissFinished = onDismissFinished,
             allowDismiss = allowDismiss,
-            content = content,
+            content = reachable,
         )
     } else {
         WindowBottomSheet(
@@ -128,7 +149,7 @@ internal fun MiuixContentSheet(
             onDismissRequest = onDismissRequest,
             onDismissFinished = onDismissFinished,
             allowDismiss = allowDismiss,
-            content = content,
+            content = reachable,
         )
     }
 }

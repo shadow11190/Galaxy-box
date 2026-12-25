@@ -1,6 +1,7 @@
 package dev.galaxy.toolbox.model
 
-data class ChargingPoint(val elapsedMs: Long, val watts: Double?)
+/** The time counts from the start of the test, the value is the net battery power in watts. */
+typealias ChargingPoint = TimePoint
 
 data class ChargingTestResult(
     val startedAt: Long,
@@ -12,6 +13,8 @@ data class ChargingTestResult(
     val startPercent: Int? = null,
     val endPercent: Int? = null,
     val estimatedVoltage: Boolean = false,
+    /** Empty in records of versions that did not keep the curve. */
+    val points: List<ChargingPoint> = emptyList(),
 ) {
     val average: Double? get() = if (measuredMs > 0) integratedWattMs / measuredMs else null
     val energyWh: Double? get() = if (measuredMs > 0) integratedWattMs / 3_600_000 else null
@@ -20,22 +23,25 @@ data class ChargingTestResult(
 data class ChargingTestState(
     val active: Boolean = false,
     val result: ChargingTestResult? = null,
+    /** The curve of the whole test: the longer it takes, the more readings share a point. The last one is always a single reading. */
     val points: List<ChargingPoint> = emptyList(),
     val message: String? = null,
     val history: List<ChargingTestResult> = emptyList(),
-)
+) {
+    companion object { const val CURVE_POINTS = 180 }
+}
 
 /** Accumulates net battery power only across consecutive, timestamped readings. */
 internal fun ChargingTestState.addReading(reading: ChargingPowerReading?, elapsedMs: Long): ChargingTestState {
     val result = result ?: return this
     val last = points.lastOrNull()
-    if (last != null && elapsedMs <= last.elapsedMs) return this
+    if (last != null && elapsedMs <= last.atMs) return this
     val watts = reading?.watts?.takeIf { it.isFinite() }
-    val interval = last?.let { elapsedMs - it.elapsedMs } ?: 0
-    val covered = if (last?.watts != null && watts != null && interval in 1..6_000) interval else 0
-    val area = if (covered > 0 && last?.watts != null && watts != null) (last.watts + watts) * .5 * covered else 0.0
+    val interval = last?.let { elapsedMs - it.atMs } ?: 0
+    val covered = if (last?.value != null && watts != null && interval in 1..TimePoint.CONNECTED_MS) interval else 0
+    val area = if (covered > 0 && last?.value != null && watts != null) (last.value + watts) * .5 * covered else 0.0
     return copy(
-        points = (points + ChargingPoint(elapsedMs, watts)).takeLast(180),
+        points = (points + ChargingPoint(elapsedMs, watts)).within(ChargingTestState.CURVE_POINTS),
         result = result.copy(
             durationMs = elapsedMs,
             samples = result.samples + if (watts == null) 0 else 1,

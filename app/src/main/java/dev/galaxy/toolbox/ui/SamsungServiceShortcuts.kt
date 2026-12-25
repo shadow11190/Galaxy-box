@@ -1,11 +1,12 @@
 package dev.galaxy.toolbox.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -21,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import dev.galaxy.toolbox.diagnostics.SamsungServiceCode
 import dev.galaxy.toolbox.diagnostics.SamsungServiceCodes
 import dev.galaxy.toolbox.diagnostics.ServiceCodeAccess
 import dev.galaxy.toolbox.diagnostics.ServiceCodeCategory
@@ -30,18 +30,10 @@ import dev.galaxy.toolbox.diagnostics.ServiceCodeCategory
 internal fun SamsungServiceShortcuts() {
     val context = LocalContext.current
     var expandedCategory by rememberSaveable { mutableStateOf<String?>(null) }
-    var resetToReveal by remember { mutableStateOf<SamsungServiceCode?>(null) }
-    var revealedReset by remember { mutableStateOf<String?>(null) }
-    var message by remember { mutableStateOf<String?>(null) }
-
-    fun copy(entry: SamsungServiceCode) {
-        runCatching {
-            val clipboard = context.getSystemService(ClipboardManager::class.java)
-                ?: error("Clipboard unavailable")
-            clipboard.setPrimaryClip(ClipData.newPlainText(entry.title, entry.code))
-        }.onSuccess { message = "已複製 " + entry.title + " 代碼" }
-            .onFailure { message = "無法複製代碼" }
-    }
+    var askedReset by rememberSaveable { mutableStateOf<String?>(null) }
+    val resetToReveal = SamsungServiceCodes.entries.firstOrNull { it.code == askedReset }
+    var revealedReset by rememberSaveable { mutableStateOf<String?>(null) }
+    var dialFailed by rememberSaveable { mutableStateOf<String?>(null) }
 
     InfoCard("三星診斷與工程代碼") {
         GalaxyText("收錄 " + SamsungServiceCodes.entries.size + " 個代碼。功能依型號、地區與韌體而異；部分代碼可能在三星撥號器輸入後立即執行。",
@@ -65,28 +57,31 @@ internal fun SamsungServiceShortcuts() {
                         GalaxyText(entry.title, style = GalaxyTypography.titleSmall)
                         if (entry.access == ServiceCodeAccess.RESET && revealedReset != entry.code) {
                             GalaxyText(entry.purpose, color = Muted, style = GalaxyTypography.bodySmall)
-                            GalaxyTextButton(onClick = { resetToReveal = entry }) { GalaxyText("確認後顯示代碼") }
+                            GalaxyTextButton(onClick = { askedReset = entry.code }) { GalaxyText("確認後顯示代碼") }
                         } else {
                             GalaxyText(entry.code + " · " + entry.purpose, color = Muted,
                                 style = GalaxyTypography.bodySmall)
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 if (entry.access == ServiceCodeAccess.DIAL) {
                                     GalaxyTextButton(onClick = {
-                                        runCatching { context.startActivity(SamsungServiceCodes.dialIntent(entry)) }
-                                            .onFailure { message = "無法開啟撥號器；可複製後手動輸入。" }
+                                        dialFailed = entry.code.takeIf {
+                                            runCatching { context.startActivity(SamsungServiceCodes.dialIntent(entry)) }.isFailure
+                                        }
                                     }) { GalaxyText("開啟撥號器") }
                                 }
-                                GalaxyTextButton(onClick = { copy(entry) }) { GalaxyText("複製代碼") }
+                                GalaxyTextButton(onClick = { copyText(context, entry.title, entry.code) }) { GalaxyText("複製代碼") }
                             }
+                            if (dialFailed == entry.code) GalaxyText("無法開啟撥號器；可複製後手動輸入。",
+                                color = GalaxyPalette.error, style = GalaxyTypography.bodySmall)
                         }
                     }
                 }
             }
         }
-        message?.let { GalaxyText(it, color = Muted, style = GalaxyTypography.bodySmall) }
     }
 
     resetToReveal?.let { entry ->
+        KeepCard()
         if (LocalAppStyle.current == AppStyle.MIUIX) {
             key(entry.code) {
                 var dialogShown by remember { mutableStateOf(true) }
@@ -98,22 +93,24 @@ internal fun SamsungServiceShortcuts() {
                     confirmLabel = "顯示代碼",
                     onConfirm = { revealedReset = entry.code; dialogShown = false },
                     onDismissRequest = { dialogShown = false },
-                    onDismissFinished = { resetToReveal = null },
+                    onDismissFinished = { askedReset = null },
                     hostedByMiuixScaffold = true,
                 )
             }
         } else AlertDialog(
-            onDismissRequest = { resetToReveal = null },
+            onDismissRequest = { askedReset = null },
             title = { GalaxyText("確認顯示重置代碼") },
+            modifier = Modifier.widthIn(max = 420.dp),
             text = { GalaxyText(entry.title + "：" + entry.purpose +
-                "。在撥號器輸入後可能立即執行並造成資料遺失。請先備份；此處只顯示代碼，不會開啟撥號器。") },
+                "。在撥號器輸入後可能立即執行並造成資料遺失。請先備份；此處只顯示代碼，不會開啟撥號器。",
+                Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = {
                 GalaxyTextButton(onClick = {
                     revealedReset = entry.code
-                    resetToReveal = null
+                    askedReset = null
                 }) { GalaxyText("顯示代碼") }
             },
-            dismissButton = { GalaxyTextButton(onClick = { resetToReveal = null }) { GalaxyText("取消") } }
+            dismissButton = { GalaxyTextButton(onClick = { askedReset = null }) { GalaxyText("取消") } }
         )
     }
 }

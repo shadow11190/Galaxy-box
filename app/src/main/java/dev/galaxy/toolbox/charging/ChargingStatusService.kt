@@ -13,7 +13,8 @@ import kotlinx.coroutines.channels.Channel
 
 /** Explicit user-started battery-only foreground monitor. Never starts from boot/power broadcasts. */
 class ChargingStatusService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // The notification is only touched on the main thread: after the service has ended no late update can bring it back.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val signals = Channel<Unit>(Channel.CONFLATED)
     private var job: Job? = null
     private var registered = false
@@ -27,7 +28,8 @@ class ChargingStatusService : Service() {
             ChargingNotification.turnOffPreference(this); stopSelf(); return START_NOT_STICKY
         }
         if (!ChargingNotification.enabled(this) || !ChargingNotification.allowed(this)) { stopSelf(); return START_NOT_STICKY }
-        if (job?.isActive == true) { signals.trySend(Unit); return START_NOT_STICKY }
+        // Already running: the app was opened again, or another language was chosen. The channel gets its new name, the notification a new reading with the new words.
+        if (job?.isActive == true) { ChargingNotification.createChannel(this); signals.trySend(Unit); return START_NOT_STICKY }
         try {
             ChargingNotification.createChannel(this)
             ServiceCompat.startForeground(this, ChargingNotification.ID, ChargingNotification.build(this, ChargingPowerReading(), System.currentTimeMillis()),
@@ -43,12 +45,12 @@ class ChargingStatusService : Service() {
         job = scope.launch {
             while (isActive) {
                 if (!ChargingNotification.enabled(this@ChargingStatusService) || !ChargingNotification.allowed(this@ChargingStatusService)) { stopSelf(); break }
-                val reading = runCatching { ChargingPowerReader.read(this@ChargingStatusService) }.getOrElse { ChargingPowerReading() }
+                val reading = withContext(Dispatchers.IO) { runCatching { ChargingPowerReader.read(this@ChargingStatusService) }.getOrElse { ChargingPowerReading() } }
                 // This task never samples GPU/thermal zones or uses Shizuku.
                 val manager = getSystemService(android.app.NotificationManager::class.java)
                 runCatching { manager.notify(ChargingNotification.ID, ChargingNotification.build(this@ChargingStatusService, reading, System.currentTimeMillis())) }
-                val interactive = getSystemService(PowerManager::class.java).isInteractive
-                withTimeoutOrNull(ChargingNotification.interval(reading.connected, interactive)) { signals.receive() }
+                val interval = ChargingNotification.interval(reading.connected, getSystemService(PowerManager::class.java).isInteractive)
+                if (interval == null) signals.receive() else withTimeoutOrNull(interval) { signals.receive() }
             }
         }
         return START_NOT_STICKY

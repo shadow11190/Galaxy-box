@@ -4,45 +4,36 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Keep the mark within the adaptive icon's central safe area. -->
-    <path android:pathData="M54,32 L81,47.5 L81,73 L54,88.5 L27,73 L27,47.5 Z"
-        android:fillColor="#083C7D" android:fillAlpha="0.22" />
-    <path android:pathData="M27,43 L54,58.5 L54,85.5 L27,70 Z">
+    <!-- The orbit, cube and star fit within the adaptive mask's central safe circle. -->
+    <path android:pathData="M28,58 C23,44 35,30 51,29 C58,28 64,30 68,32"
+        android:fillColor="#00000000" android:strokeColor="#78D8C9"
+        android:strokeAlpha="0.67" android:strokeWidth="1.65" android:strokeLineCap="round" />
+    <path android:pathData="M54,39 L77,51 L77,69 L54,82 L31,69 L31,51 Z"
+        android:fillColor="#A0091427" />
+    <path android:pathData="M31,47 L54,60 L54,78 L31,65.2 Z">
         <aapt:attr name="android:fillColor">
-            <gradient android:type="linear"
-                android:startX="28" android:startY="44"
-                android:endX="56" android:endY="85"
-                android:startColor="#B9FFF4" android:endColor="#44D4DF" />
+            <gradient android:type="linear" android:startX="33" android:startY="48"
+                android:endX="55" android:endY="79" android:startColor="#8AE5CB" android:endColor="#329D93" />
         </aapt:attr>
     </path>
-    <path android:pathData="M54,58.5 L81,43 L81,70 L54,85.5 Z">
+    <path android:pathData="M54,60 L77,47 L77,65.2 L54,78 Z">
         <aapt:attr name="android:fillColor">
-            <gradient android:type="linear"
-                android:startX="54" android:startY="54"
-                android:endX="82" android:endY="83"
-                android:startColor="#75E9F9" android:endColor="#249AD9" />
+            <gradient android:type="linear" android:startX="52" android:startY="51"
+                android:endX="78" android:endY="77" android:startColor="#85D9EF" android:endColor="#3074B8" />
         </aapt:attr>
     </path>
-    <path android:pathData="M54,27.5 L81,43 L54,58.5 L27,43 Z">
+    <path android:pathData="M54,34 L77,47 L54,60 L31,47 Z">
         <aapt:attr name="android:fillColor">
-            <gradient android:type="linear"
-                android:startX="34" android:startY="30"
-                android:endX="74" android:endY="58"
-                android:startColor="#FFFFFFFF" android:endColor="#B9F6FF" />
+            <gradient android:type="linear" android:startX="40" android:startY="34"
+                android:endX="71" android:endY="60" android:startColor="#EEFFF9" android:endColor="#88DCCB" />
         </aapt:attr>
     </path>
-    <path android:pathData="M54,36.5 L66,43 L54,50 L42,43 Z"
-        android:fillColor="#197AA9" />
-    <path android:pathData="M54,36.5 L66,43 L54,50 L42,43 Z"
-        android:fillColor="#0C5392" android:fillAlpha="0.26" />
-    <path android:pathData="M32,48 L39,52 L39,66 L32,62 Z"
-        android:fillColor="#FFFFFFFF" android:fillAlpha="0.29" />
-    <path android:pathData="M58,61 L77,50 L77,54 L58,65 Z"
-        android:fillColor="#FFFFFFFF" android:fillAlpha="0.18" />
-    <path android:pathData="M27,43 L54,58.5 L81,43 M27,43 L54,27.5 L81,43 L81,70 L54,85.5 L27,70 Z M54,58.5 L54,85.5"
-        android:fillColor="#00000000"
-        android:strokeColor="#E6FFFFFF"
-        android:strokeWidth="1.7"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+    <path android:pathData="M54,41 L64.7,47 L54,53 L43.3,47 Z"
+        android:fillColor="#234F63" />
+    <path android:pathData="M31,47 L54,34 L77,47 M31,47 L54,60 L77,47 M54,60 L54,78"
+        android:fillColor="#00000000" android:strokeColor="#E1FFF8"
+        android:strokeAlpha="0.8" android:strokeWidth="0.9"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M71.5,27 L73.4,31.7 L78.4,33.5 L73.4,35.3 L71.5,40 L69.6,35.3 L64.6,33.5 L69.6,31.7 Z"
+        android:fillColor="#F2FDFF" />
 </vector>

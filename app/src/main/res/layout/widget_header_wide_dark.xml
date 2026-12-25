@@ -1,0 +1,24 @@
+<!-- Two lines beside a large clock, in the middle of its height: date and sample time, model. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_header"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:baselineAligned="false">
+    <TextClock android:id="@+id/widget_clock" style="@style/WidgetText.OnDark.Strong" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" android:format12Hour="h:mm" android:format24Hour="HH:mm" />
+    <LinearLayout android:id="@+id/widget_header_texts" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="match_parent" android:layout_marginStart="14dp" android:orientation="vertical" android:gravity="center_vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical" android:baselineAligned="false">
+            <TextClock android:id="@+id/widget_date" style="@style/WidgetText.OnDark" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="wrap_content" android:format12Hour="MM/dd EEE a" android:format24Hour="MM/dd EEE" />
+            <TextView android:id="@+id/widget_updated" style="@style/WidgetText.OnDark.Faint" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:layout_marginStart="8dp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/widget_model_row" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical"
+            android:baselineAligned="false">
+            <ImageView android:id="@+id/widget_model_logo" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginEnd="5dp" android:importantForAccessibility="no" android:visibility="gone" />
+            <TextView android:id="@+id/widget_model" style="@style/WidgetText.OnDark" android:layout_width="0dp"
+                android:layout_weight="1" android:layout_height="wrap_content" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

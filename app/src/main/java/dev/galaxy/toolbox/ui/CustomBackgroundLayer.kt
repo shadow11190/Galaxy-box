@@ -18,10 +18,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -31,6 +31,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** Draws inside the Compose background capture, including animated GIF frames. */
 @Composable
@@ -49,24 +50,50 @@ internal fun CustomBackgroundLayer(preset: BackgroundPreset, media: BackgroundMe
             delay(50) // Animated backgrounds update only while the Activity is resumed.
         }
     }
-    val dark = preset.luminance * preset.brightness < .55f
+    val tokens = LocalAppDesignTokens.current
+    val page = tokens.background.copy(alpha = 1f)
     Canvas(modifier.fillMaxSize().blur(preset.blur.dp)) {
-        val source = media
-        if (source != null) drawIntoCanvas { canvas ->
+        drawIntoCanvas { canvas ->
             @Suppress("UNUSED_VARIABLE") val currentFrame = frame
-            val native = canvas.nativeCanvas
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            val factor = preset.brightness.coerceIn(.25f, 1.5f)
-            paint.colorFilter = ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
-                factor, 0f, 0f, 0f, 0f,
-                0f, factor, 0f, 0f, 0f,
-                0f, 0f, factor, 0f, 0f,
-                0f, 0f, 0f, 1f, 0f,
-            )))
-            drawBackgroundImage(native, source, preset, size.width, size.height, paint)
+            drawBackground(canvas.nativeCanvas, media, preset, page, tokens.dark, size.width, size.height)
         }
-        drawRect(if (dark) Color.Black else Color.White, alpha = preset.overlay.coerceIn(0f, .8f))
     }
+}
+
+/** The complete background without its blur. The glass of the cards shows the same one. */
+internal fun drawBackground(canvas: NativeCanvas, media: BackgroundMedia?, preset: BackgroundPreset, page: Color, dark: Boolean, width: Float, height: Float) {
+    val veil = Paint().apply { color = page.toArgb() }
+    canvas.drawRect(0f, 0f, width, height, veil) // Around pictures that do not fill the screen, and until the picture is loaded.
+    if (media != null) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val factor = preset.brightness.coerceIn(.25f, 1.5f)
+        paint.colorFilter = ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
+            factor, 0f, 0f, 0f, 0f,
+            0f, factor, 0f, 0f, 0f,
+            0f, 0f, factor, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f,
+        )))
+        drawBackgroundImage(canvas, media, preset, width, height, paint)
+    }
+    veil.alpha = (backgroundVeil(preset, dark) * 255f).roundToInt()
+    canvas.drawRect(0f, 0f, width, height, veil)
+}
+
+/** Share of the page color over the picture: what the theme needs, and the overlay chosen in the settings on top. */
+internal fun backgroundVeil(preset: BackgroundPreset, dark: Boolean): Float =
+    1f - (1f - themeVeil(preset, dark)) * (1f - preset.overlay.coerceIn(0f, .8f))
+
+/** How far the brightness of a picture may be from the page color while text that stands directly on it stays readable. */
+private const val READABLE_DISTANCE = .42f
+
+/**
+ * Share of the page color that a picture needs when it does not suit the theme, like a bright photo at night. Suitable
+ * pictures need none. The overlay chosen in the settings comes on top.
+ */
+internal fun themeVeil(preset: BackgroundPreset, dark: Boolean): Float {
+    val brightness = (preset.luminance * preset.brightness).coerceIn(0f, 1f)
+    val distance = if (dark) brightness else 1f - brightness
+    return if (distance > READABLE_DISTANCE) 1f - READABLE_DISTANCE / distance else 0f
 }
 
 internal fun sourceCrop(media: BackgroundMedia, preset: BackgroundPreset, screenRatio: Float): RectF {

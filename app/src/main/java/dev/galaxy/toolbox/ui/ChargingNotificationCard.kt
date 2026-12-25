@@ -21,6 +21,7 @@ import dev.galaxy.toolbox.charging.ChargingNotification
     val error by ChargingNotification.error.collectAsStateWithLifecycle()
     var allowed by remember { mutableStateOf(ChargingNotification.allowed(context)) }
     var message by remember { mutableStateOf<String?>(null) }
+    var failed by remember { mutableStateOf(false) }
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         allowed = ChargingNotification.allowed(context)
         if (granted && allowed) ChargingNotification.enable(context) else message = "通知未允許，可到通知設定開啟。"
@@ -36,14 +37,14 @@ import dev.galaxy.toolbox.charging.ChargingNotification
         GalaxyText("顯示充電狀態、電量與電池淨功率。", color = Muted)
         if (running) GalaxyOutlinedButton(onClick = { ChargingNotification.disable(context) }) { GalaxyText("停止充電通知") }
         else GalaxyPrimaryButton(onClick = {
-            message = null
+            message = null; failed = false
             if (Build.VERSION.SDK_INT >= 33 && !allowed) request.launch(Manifest.permission.POST_NOTIFICATIONS)
             else if (allowed) ChargingNotification.enable(context) else message = "請到通知設定允許顯示。"
         }) { GalaxyText("開啟充電通知") }
         if (!allowed) GalaxyTextButton(onClick = {
             runCatching { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }
-                .onFailure { message = "無法開啟通知設定" }
+                .onFailure { message = "無法開啟通知設定"; failed = true }
         }) { GalaxyText("開啟通知設定") }
-        message?.let { GalaxyText(it, color = Muted) }; error?.let { GalaxyText(it, color = GalaxyPalette.error) }
+        message?.let { GalaxyText(it, color = if (failed) GalaxyPalette.error else Muted) }; error?.let { GalaxyText(it, color = GalaxyPalette.error) }
     }
 }

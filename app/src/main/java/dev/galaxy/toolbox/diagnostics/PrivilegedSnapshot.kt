@@ -83,7 +83,7 @@ object PrivilegedSnapshotParser {
                         "$shizukuSource · dumpsys battery", evidence.note + "\n" + evidence.lines.joinToString("\n"))
                     else diagnostics += "dumpsys battery · ${evidence.key} · ${evidence.status.title}"
                 }
-            } else diagnostics += "dumpsys battery · ${dump.getString("status")}"
+            } else diagnostics += "dumpsys battery · ${if (dump.getString("status") == "TIMEOUT") "讀取逾時" else MissingValue.FAILED}"
         }
         return PrivilegedSnapshot(expected, at, fields, diagnostics)
     }
@@ -91,8 +91,8 @@ object PrivilegedSnapshotParser {
         if (kind == ProbeValue.GPU_BUSY) return GpuMetrics.busyFraction(raw)?.let { String.format(Locale.ROOT, "%.1f%%", it * 100) }
         val n = raw?.trim()?.toLongOrNull()?.takeIf { it >= 0 } ?: return null
         return when (kind) {
-            ProbeValue.CHARGE_UAH -> n.takeIf { it >= 100_000 }?.let { String.format(Locale.ROOT, "%.1f mAh", it / 1000.0) }
-            ProbeValue.ENERGY_UWH -> n.takeIf { it >= 100_000 }?.let { String.format(Locale.ROOT, "%.1f mWh", it / 1000.0) }
+            ProbeValue.CHARGE_UAH -> n.takeIf { it >= 100_000 }?.let(DisplayFormat::charge)
+            ProbeValue.ENERGY_UWH -> n.takeIf { it >= 100_000 }?.let(DisplayFormat::energy)
             ProbeValue.GPU_HZ -> String.format(Locale.ROOT, "%.0f MHz", n / 1_000_000.0)
             ProbeValue.SAMSUNG_ASOC -> n.takeIf { it <= 100 }?.toString()
             ProbeValue.CYCLES -> if (n == 0L) "未提供（原始 0）" else "$n 次（來源回報）"

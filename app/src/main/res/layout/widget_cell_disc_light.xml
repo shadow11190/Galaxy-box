@@ -1,0 +1,29 @@
+<!-- Symbol in a small ring, or on a disc when the value has no percentage; value and name below it. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_cell"
+    android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical"
+    android:gravity="center_horizontal">
+    <FrameLayout android:id="@+id/widget_disc" android:layout_width="wrap_content" android:layout_height="wrap_content">
+        <ImageView android:id="@+id/widget_dial_plate" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal" android:adjustViewBounds="true" android:src="@drawable/widget_plate"
+            android:importantForAccessibility="no" android:visibility="gone" />
+        <FrameLayout android:id="@+id/widget_metric_progress" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal" android:importantForAccessibility="no" android:visibility="gone">
+            <ImageView android:id="@+id/widget_ring_track" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:adjustViewBounds="true" android:src="@drawable/widget_ring_track" android:importantForAccessibility="no" />
+            <ImageView android:id="@+id/widget_ring_arc" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:adjustViewBounds="true" android:src="@drawable/widget_ring_arc" android:importantForAccessibility="no" />
+            <ImageView android:id="@+id/widget_ring_ends" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:adjustViewBounds="true" android:src="@drawable/widget_ring_ends" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <FrameLayout android:id="@+id/widget_disc_symbol" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal">
+            <ImageView android:id="@+id/widget_metric_glyph" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:adjustViewBounds="true" android:src="@drawable/ic_widget_battery"
+                android:importantForAccessibility="no" />
+        </FrameLayout>
+    </FrameLayout>
+    <TextView android:id="@+id/widget_metric_value" style="@style/WidgetText.OnLight.Strong" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+    <TextView android:id="@+id/widget_metric_label" style="@style/WidgetText.OnLight" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+</LinearLayout>

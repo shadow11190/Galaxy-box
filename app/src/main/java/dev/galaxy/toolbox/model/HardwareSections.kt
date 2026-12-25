@@ -6,7 +6,7 @@ object HardwareSections {
         reading.group?.let { return it }
         val label = reading.label
         return when (category) {
-            HardwareCategory.CPU -> Regex("CPU (\\d+) ").find(label)?.let { "CPU ${it.groupValues[1]} · 調頻能力" }
+            HardwareCategory.CPU -> Regex("CPU (\\d+) (?!位元)").find(label)?.let { "CPU ${it.groupValues[1]} · 調頻能力" }
                 ?: if (label.contains("指令") || label.contains("執行位元")) "指令與執行環境" else "處理器概覽"
             HardwareCategory.GPU -> when {
                 label.contains("系統宣告") -> "系統宣告能力"

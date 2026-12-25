@@ -2,5 +2,17 @@
 .kotlin/
 **/build/
 local.properties
-*.jks
 .idea/
+
+# Signing keys and their passwords. They belong outside of the project.
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties
+signing.properties
+
+# Built apps and memory dumps
+*.apk
+*.aab
+*.hprof

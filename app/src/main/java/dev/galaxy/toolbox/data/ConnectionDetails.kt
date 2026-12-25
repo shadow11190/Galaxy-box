@@ -9,7 +9,9 @@ import android.net.TrafficStats
 import android.net.wifi.WifiManager
 import android.os.Build
 import dev.galaxy.toolbox.model.HardwareCategory as H
+import dev.galaxy.toolbox.model.MissingValue
 import dev.galaxy.toolbox.model.Reading
+import dev.galaxy.toolbox.model.TemperatureReadStatus
 import java.util.Locale
 
 object ConnectionDetails {
@@ -54,13 +56,11 @@ object ConnectionDetails {
         val am = context.getSystemService(AudioManager::class.java) ?: return@buildList
         val devices = runCatching { am.getDevices(AudioManager.GET_DEVICES_INPUTS or AudioManager.GET_DEVICES_OUTPUTS).toList() }
         val microphones = if (Build.VERSION.SDK_INT >= 28) runCatching { am.microphones } else null
-        val micStatus = when (val error = microphones?.exceptionOrNull()) {
-            is SecurityException -> "權限不足"
-            null -> if (Build.VERSION.SDK_INT < 28) "此 Android 版本不支援" else if (microphones?.getOrNull().isNullOrEmpty()) "系統未提供麥克風清單" else "系統公開特徵清單"
-            else -> "無法取得麥克風清單（${error.javaClass.simpleName}）"
-        }
+        val micFailure = if (Build.VERSION.SDK_INT < 28) TemperatureReadStatus.NEEDS_NEWER_ANDROID
+            else microphones?.exceptionOrNull()?.let(Failures::reason) ?: TemperatureReadStatus.UNSUPPORTED.takeIf { microphones?.getOrNull().isNullOrEmpty() }
         addAll(AudioInventory.summary(devices.getOrNull()?.map { AudioPort(it.id, it.type, it.isSource, it.isSink) },
-            if (Build.VERSION.SDK_INT >= 28) microphones?.getOrNull()?.map { AudioMic(it.description.orEmpty(), it.type, it.group, it.indexInTheGroup) } else null, micStatus))
+            if (Build.VERSION.SDK_INT >= 28) microphones?.getOrNull()?.map { AudioMic(it.description.orEmpty(), it.type, it.group, it.indexInTheGroup) } else null,
+            micFailure?.let { MissingValue.reason(it, 9) } ?: "系統公開特徵清單", devices.exceptionOrNull()?.let(Failures::reason), micFailure))
         for (d in devices.getOrDefault(emptyList())) {
             val group = "${if (d.isSource) "輸入" else "輸出"} · ${audioType(d.type)} · ID ${d.id}"
             fun row(label: String, value: String?, source: String) {

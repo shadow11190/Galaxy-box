@@ -41,7 +41,7 @@ internal fun SamsungOfficialApps() {
                 error = runCatching { uriHandler.openUri(if (useApkMirror) GOOD_GUARDIANS_MIRROR else GOOD_GUARDIANS_STORE) }.isFailure
             }) { GalaxyText("Good Guardians") }
         }
-        if (error) GalaxyText("無法開啟下載頁面。", color = Muted, style = GalaxyTypography.bodySmall)
+        if (error) GalaxyText("無法開啟下載頁面。", color = GalaxyPalette.error, style = GalaxyTypography.bodySmall)
         GalaxyText("安裝與可用模組由裝置、系統版本及地區決定；工具箱只開啟頁面，不代為下載或安裝。",
             color = Muted, style = GalaxyTypography.bodySmall)
     }

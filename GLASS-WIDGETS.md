@@ -1,95 +1,107 @@
-# Galaxy box v0.6.3 · 液態玻璃與桌面小工具
+# 液態玻璃與桌面小工具
 
-## 固定且相容的版本
+版本不寫在這裡，以建置檔為準：Android Gradle Plugin 與 Kotlin 見 `build.gradle.kts`，Gradle 見 `gradle/wrapper/gradle-wrapper.properties`，SDK 與函式庫見 `app/build.gradle.kts`。玻璃使用 `io.github.kyant0:backdrop`（Kyant、Apache-2.0），固定版本。R8 的保留規則見 R8-OPTIMIZATION.md。
 
-- `io.github.kyant0:backdrop:2.0.1`（Kyant、Apache-2.0），不使用動態版本。
-- Kotlin／Compose compiler 2.2.21、Compose BOM 2025.11.01（UI／Foundation 1.9.5）、AGP 8.10.1、Gradle 8.11.1。R8 建置相容性及保留規則見 R8-OPTIMIZATION.md。
-- compile SDK 36、target SDK 35、min SDK 26；Java／JVM target 21，建置 JDK 21+，本次 JDK 22。
+## 桌面小工具（0.7.5 之後重做）
 
-## 2026-10-20 桌面玻璃風格更新
+### 一整組大小
 
-桌面小工具使用原生 RemoteViews 支援的 ImageView Bitmap，沒有執行 Compose／Backdrop，也沒有取得、截圖或即時模糊桌布。靜態材質加入透明中心、偏軸柔光、強調色折光風格及雙層高光邊緣，與 App 共用薄荷色調；此為靜態玻璃風格，不等同 App 的即時折射。
+| 名稱 | 預設格數 | 內容（自動） |
+| --- | --- | --- |
+| 迷你 `SINGLE` | 1 × 1 | 電量圓環、電池溫度 |
+| 小型 `BATTERY` | 2 × 2 | 再加記憶體、儲存空間、CPU、流量、已開機時間 |
+| 橫條 `ROW` | 4 × 1 | 同上，排成一到兩列 |
+| 中型 `RESOURCES` | 4 × 2 | 同上，加明細與已連線裝置 |
+| 大型 `OVERVIEW` | 4 × 3 | 同上，加時鐘、日期、機型 |
+| 寬版 `WIDE` | 5 × 2 | 同大型，適合五欄桌面 |
+| 藍牙電量 `STRIP` | 5 × 1 | 手機與已連線耳機、手錶；沒有裝置時說明原因並改顯示手機數值 |
 
-背景長邊最多 320 像素，以限制多尺寸 RemoteViews 的 Bitmap 負擔。背景不透明度一次作用於整個背景材質，高光不會繞過設定。純色模式仍只有單一底色；完全透明／不透明度 0 時不建立 Bitmap，重套 RemoteViews 也會清除背景圖片、隱藏背景層，不留高光／邊框／背景陰影。文字、圖示、數值與有效進度條保留。
+格數只是加入時的大小。同樣 4 × 2，不同桌面給的空間從 245 × 115 dp 到 624 × 276 dp 都有，摺疊手機展開後還會更寬，所以版面**只看實際拿到的寬高**，不看格數。桌面最多可放大到 1000 × 600 dp（`maxResizeWidth`、`maxResizeHeight`），測試也排到這個範圍。原有三款與寬版、藍牙條的 Provider 類別名稱沒有變，已放在桌面的小工具會沿用。
 
-既有每個 widget 的獨立設定、尺寸布局、文字／強調色、顯示欄位、即時設定預覽、未知顯示「—」與系統允許的低頻更新策略均保留。材質不增加持續動畫或背景輪詢。
+### 版面如何決定
 
-## 依使用者影片重做導覽
+- `WidgetLayoutPlan.kt` 是純計算，不碰 Android 畫面。它用真正量到的文字寬高試過「圓環旁邊放清單」「圓環在上、清單在下」「幾個圓環並排」「直式大版」「只有圓環」「不用圓環的格線」等排法，選出內容最多、字又夠舒服的一種。空間變大時先多放一項，不是只把字放大；空著的角落會扣分，所以大尺寸會用並排的圓環或帶圖示的小圓圈把版面填滿。
+- 圓角會切到文字，尤其是很矮的小工具。每一種大小都會確認最靠角落的字離圓弧至少 2.5 dp，不夠時把內容往內縮或往中間移。
+- 寬度 120 dp 以上一定有更新按鈕，數值不能把它擠掉；更窄的只有夠高時才放得下按鈕，其餘點一下開啟 App。
+- 取樣時間一定帶日期，因為小工具停止更新時，昨天的數值看起來會像今天的。110 × 130 dp 以上的自動版面一定看得到取樣時間，寧可少放一項數值；一行放不下時，日期和時刻分成兩行。更小的尺寸由螢幕閱讀器唸出來。自選內容時以數值優先。
+- 字放不下就先換短名稱，再減少項目，不會縮成看不清，也不會截斷。使用者自選的項目優先保留。
+- 系統字體最多照 1.6 倍計算；放不下時才逐級降回，換取不漏項目。
+- `WidgetSizes.kt`：Android 12 以上一次交給桌面最多 16 種大小，由桌面依當下尺寸挑（縮放、旋轉、展開時不必等 App）。較舊版本交直向、橫向各一種；桌面沒有回報大小、回報不合理的數字，或系統不接受整組大小時也是如此。
+- `WidgetRenderer.kt` 把排好的結果填進 RemoteViews。圓環、進度條、圖示都是向量，由桌面自己畫，不再傳大張點陣圖。
 
-使用者 640 × 170、8.27 秒影片已抽取 25 個時間點檢視：主要特徵是透明玻璃泡浮起、圖示和文字一起放大扭曲、彩色邊緣與按壓／拖動回彈。v0.6.2 的 36 × 32 dp 小框無法呈現這些特徵，v0.6.3 改用完整光學層。
+### 玻璃外觀
 
-`LiquidNavigation.kt` 改編自 AndroidLiquidGlass **1.0.0 tag** 的 `LiquidBottomTabs.kt` 光學層及 `DampedDragAnimation.kt` 動態設計，固定上游 commit `eada9a8600142c1bd6a5c5fc143d06f599cdfaef`。不是從影片反向猜一組半透明色值。
+任何 Android 版本的小工具都**不能**模糊或折射桌布，所以這是靜態玻璃：一層很淡的底、柔光、兩個對角的亮邊。
 
-- 上游來源：https://github.com/Kyant0/AndroidLiquidGlass/blob/eada9a8600142c1bd6a5c5fc143d06f599cdfaef/catalog/src/main/java/com/kyant/backdrop/catalog/components/LiquidBottomTabs.kt
-- 官方範例：https://github.com/Kyant0/AndroidLiquidGlass
-- 官方捕捉教學：https://kyant.gitbook.io/backdrop/tutorials/glass-bottom-bar
-- Apache-2.0 完整授權及改編聲明均包含在 App 關於、assets/licenses 及 THIRD_PARTY_NOTICES.md。上游範例圖示、圖片、使用者影片均未打包。
+- 邊線與亮邊都是 drawable，由桌面依自己的密度、縮放與圓角來畫，並往內、往直線段淡出。桌面用別的圓角裁切時，不會剩下斷掉的白色毛邊；`WidgetFringeTest` 以 12 到 36 dp 的外來圓角、不同密度與縮放檢查。
+- 預設沒有底色。濃淡依 `WallpaperManager.getWallpaperColors` 給的主色決定，讓數值在這些顏色上至少有 5 : 1、名稱與時間等小字至少有 4.5 : 1 的對比，玻璃上緣的柔光也算在內；系統沒有提供時（Android 8.0、部分桌布）以一般照片估算。Android 只給整張桌布的主色，不會告訴 App 小工具正後方是什麼，極端花俏的桌布仍可能有局部不夠清楚的地方。
+- 選了顏色仍是透明的彩色玻璃；桌布會吃掉文字時才加濃、加深或變淡（至少 4.5 : 1）。
+- 深淺預設「自動」，依桌布決定，並在白字與深字之間選玻璃能保持較透、較接近原色的一種。也可以改成「跟隨系統」（跟著手機的深色模式）、「深色」或「淺色」。
+- 「無背景」完全不畫底、亮邊與陰影；不透明度 0 相同。由玻璃換成無背景時，`RemoteViews.reapply` 也會清掉舊的圖層。
+- 顏色集中在 `widget_colors.xml` 與 `WidgetGlassTokens`，沒有寫死在各個版面。
+- 圓角使用 Android 12 的系統值 `system_app_widget_background_radius`，較舊版本為固定值。
 
-## 捕捉層與光學效果
+### 設定
 
-1. `ToolboxApp` 仍保留外部的獨立背景 Canvas 捕捉、真實 LazyColumn 內容捕捉，以及組合背景。不讓導航參與自己的外部來源捕捉。
-2. 導覽底層：vibrancy → blur 8 dp → lens 24／24 dp，深色 #121212／淺色 #FAFAFA alpha .4，柔影與亮邊。按壓時背景略微膨脹，光斑跟隨玻璃泡。
-3. 正常顯示的圖示與標籤只有一組互動／Tab 語意。
-4. 另有隱藏同層 `tabsBackdrop`，記錄**強調色圖示及文字**，按壓時內容放大至 1.2。捕捉之前的外層 alpha=0，隱藏層清除語意、不附加點按處理，不造成重複朗讀或截取手勢。
-5. 最上層玻璃泡採外部背景＋tabsBackdrop 組合來源。它包含完整單一分頁的圖示和文字，直接折射這一層，**沒有將普通圖示再覆蓋到玻璃泡頂上**。玻璃泡本身不在被捕捉來源內。
-6. 玻璃泡不再套模糊：折射高度／量 10／14 dp × 按壓進度，啟用 chromaticAberration，加入同進度的高光、陰影及 8 dp 內陰影。透明程度依上游範例隨按壓變化，不使用實心薄荷按鈕底色。
-7. 上游的 ContinuousCapsule 以 AndroidX RoundedCornerShape(50%) 適配，不新增形狀依賴。導覽本體 64 dp、玻璃泡及每頁內容 56 dp 高；過大字體自然增高，不裁掉標籤。
-8. `GlassSurface.kt` 的一般資訊卡保留既有共用效果與普通卡片回退。本次主要重做使用者影片指定的底部光學導覽，硬體數字仍來自原本的來源。
+- `WidgetEditor.kt`：上方是即時預覽（就是桌面會拿到的那份 RemoteViews），可切換各種大小與深淺底色；下方是外觀、顏色、顯示內容、點擊動作。
+- 顯示內容預設「自動」，可改「自選」。第一次改自選時，會以目前畫面上顯示的項目開始。
+- 每個小工具依 ID 分開存；取消不會儲存。`WidgetSettings.decode` 會把 0.7.5 以前的設定換算過來：沒改過的顏色變成新的透明玻璃，自己選過的顏色、項目、點擊動作保留；原本選純色背景的，底色與重點色照舊。
+- 沒有藍牙權限時，放得下裝置的小工具會多一格「藍牙電量 · 點此允許」，點了直接詢問權限。明確拒絕後，自動模式不再詢問；自選「已連線裝置」與藍牙電量小工具仍會說明原因，自選的沒有裝置時顯示「—」。`ConnectedBatteryReader` 以 `AccessoryStatus` 區分原因：未允許、已拒絕、藍牙關閉、不支援、讀取失敗、沒有裝置。
+- 點擊動作是「開啟 App」時，點數值會直接到 App 對應的分頁與硬體分類（`MainActivity.EXTRA_PAGE`，寫法同 `ToolboxRoute.savedKey()`）。小工具設定自成一個畫面，關閉後回到原來的地方。
+- 有未儲存的變更時，離開前會先詢問。摺疊、展開、旋轉、分割畫面都保留還沒儲存的選擇。寬度 600 dp 以上時預覽在左、設定在右，各佔一半，中間留給摺痕。
+- 換手機時，備份只帶走 `widget_settings_v1.xml`。新手機上小工具的編號不同，`WidgetSettingsStore` 先把帶來的設定放在一旁，等 Android 以 `onRestored` 說出新舊編號才套用，才不會套到編號碰巧相同的別款小工具。
+- 桌面長按小工具可重新設定，也可由 App 總覽的「桌面小工具」加入或修改。
 
-## 動態與手勢
+### 資料與更新
 
-- 使用 press interaction 及水平拖動閾值，點按、長按停留也能觸發膨脹；未超過水平閾值時不搶走點按／垂直手勢。
-- 阻尼追蹤採 spring(1,1000)。按壓 scale 目標採上游 78／56，X／Y 各自 spring(.6,250)／spring(.7,250)，拖動速度再產生有上限的非等比形變。
-- 整個面板隨拖動位移輕微漂移，放開時與玻璃泡一起回復。放開吸附最近分頁才提交一次切頁，拖動中不反覆更換硬體頁面或啟停輪詢。
-- 取消、寬度／文字方向／內容高度變更會回復目前選取；RTL 換算與首尾邊界保留。點按與 Tab／selected 輔助使用語意仍可用。
-- 玻璃關閉時使用普通背景與較小的按壓回饋，點按／拖動仍可使用。這與開啟時的光學玻璃明確區分。
+- 數值全部來自既有的 `HardwareRepository`、`TrafficStats` 與 `ConnectedBatteryReader`。讀不到就顯示「—」，不會用 0 代替，也不畫進度。整次讀取失敗時保留上一次的數值與時間，並寫「更新失敗」。
+- 排程仍是系統的 30 分鐘（可能延後），沒有前景服務、精確鬧鐘或背景輪詢。系統會分別通知每一種小工具，只有第一次會讀手機，其餘沿用同一份數值，時間也就一致。小工具用不到 GPU 資料，所以不掃描 GPU。
+- ↻ 會先用上次的數值顯示轉圈，讀完再更新；讀取期間重複點按不會再排一次。上次的數值存在不備份的資料夾（`LastValues`），程序被系統結束過也能立刻回應；最後一個同款小工具移除時一併刪除。
+- App 佔滿螢幕時看不到桌面，所以只在打開與離開時更新小工具；分割畫面時約每 30 秒更新。
+- 總覽的「桌面小工具」與小工具設定會說明停止更新的原因：背景使用被限制，或三星手機讓久未開啟的 App 休眠（附「永不休眠」清單的按鈕，依三星開發者文件，尚未在實機確認）。
+- 改變大小時沿用一分鐘內的數值，不重新讀硬體。只有放得下裝置的小工具才會詢問藍牙。
+- 更換系統語言會立刻重畫（`LOCALE_CHANGED` 廣播）。更換時區或 12／24 小時制也會（`TIMEZONE_CHANGED`、`TIME_SET`），取樣時間才會和旁邊的時鐘一致；只是校正時間時不重畫。桌布、字體大小、顯示大小在 App 的程序醒著時幾秒內跟著變；程序不在或被系統凍結時，任何一個小工具更新、點任何一個 ↻、或打開 App，全部小工具就一起換好。不為此常駐背景。
+- 這段時間裡從深色桌布換成很亮的桌布，小工具還是白字。支援 `RemoteViews.setLightBackgroundLayoutId` 的桌面會自己先換成 `widget_glass_veiled`（玻璃後面多一層深色底），白字仍看得清楚，等下一次更新再換成深色字。沒有背景（完全透明）的小工具不加底。三星 One UI 桌面是否支援尚未在實機確認。
+- 溫度單位、語言在 App 設定裡切換後，已加入的小工具會一起更新；Android 15 以上系統小工具清單裡的預覽也會。
+- 時鐘是 TextClock，由桌面自己走，不會喚醒 App。Android 12 以上更新時沿用同一個時鐘（`addStableView`），新的時鐘一建立就先寫好時間。否則桌面正在重建時剛好收到更新，時鐘偶爾會空白，直到離開桌面再回來。
+- 上午／下午的位置依系統語言，例如「上午6:20」與「6:20 AM」。
 
-## 能力及驗證限制
+### 選單預覽圖
 
-玻璃**預設仍關閉**、保存使用者選項。需 API 33+、硬體加速、非低記憶體／省電模式及 AGSL 子著色器能力。進入前景／視窗附著／省電切換重新檢查；效果編譯失敗回報至 App 使用普通卡片，開關會明示狀態。
+`res/drawable*/widget_picture_*.webp` 是用真正的小工具畫出來的（數值為示範）。改了版面之後，設定環境變數 `UPDATE_WIDGET_PICTURES=true` 執行一次 `WidgetPickerPictureTest` 就會重畫；平常這個測試會檢查圖片是否還和實際一致。Android 15 以上改由 `WidgetPreviews.kt` 提供真的小工具（這支手機的數值、純色背景），更新 App 或切換 App 語言後各交一次；「藍牙電量」用示範裝置，不放使用者的裝置名稱。系統不收時，仍顯示圖片，下次開啟 App 再試。
 
-本機 Windows Robolectric 的 Skia 不支援 AGSL 子著色器 eval。JVM 渲染只能驗證回退版面、動畫座標及語意；故意要求光學層的測試只驗證來源隔離、語意與失敗保護，**不是折射畫質驗證**。裝置測試另驗證玻璃泡膨脹、包含標籤、取樣與畫面差異；本次無連接手機，不能宣稱已執行真機測試或與影片完全一致。
+名稱、說明與圖片依系統語言：繁體中文放 `-zh-rTW`（香港、澳門也適用），簡體中文放 `-zh-rCN`，其他語言一律英文。
 
-## AppWidget 渲染邊界
+鎖定畫面：Android 16 起，沒有排除的小工具可能被放到鎖定畫面。藍牙裝置名稱不適合在未解鎖時顯示，所以 `res/xml-v36` 的七個檔案加了 `not_keyguard`，其他內容必須和 `res/xml` 相同（有測試檢查）。
 
-桌面以系統 RemoteViews 的 FrameLayout、LinearLayout、TextView、TextClock、ImageView 繪製，沒有將 Compose 或 Backdrop 放進 RemoteViews。玻璃模式是一張本應用繪製的靜態漸層／高光／圓角背景圖，不擷取桌布、不宣稱有即時折射。
+名稱資料夾不要用 `-zh`：Android 會把它當成簡體，台灣的手機對不到。
 
-完全透明具有獨立渲染分支：根背景資源設為 0，背景 ImageView 的 drawable 清空並 GONE；所有容器無底色、漸層、邊框、陰影或 elevation，刷新按鈕也沒有背景。保留文字、圖示、數字與資訊進度條。從玻璃切換透明時即使使用 RemoteViews.reapply，也會先清除舊背景。Launcher 自己提供的系統編輯框或外部陰影不屬於 App 小工具內容，仍需實機確認。
+### 測試與限制
 
-## 設定與資料
+- `WidgetArrangementTest` 試算數千種尺寸，`WidgetEverySizeTest` 以真正的字體排出數百種尺寸（繁中、英文、簡中、由右至左的系統，字體 1 至 1.6 倍），檢查文字沒有被截斷、重疊、超出或碰到圓角。`WidgetEditorTest` 檢查設定畫面的行為、翻譯與大字體。`WidgetRenderingTest` 與 `WidgetGlassRenderingTest` 另在 Android 8.0、14、16 的系統程式碼上建立所有版面。`WidgetFringeTest`、`WidgetFringeSizesTest` 量測其他桌面的圓角、解析度與縮放下玻璃邊緣有沒有殘留亮邊，`WidgetDensityTest` 檢查各種解析度下的內容。`WidgetWideSheetTest` 畫出寬摺疊機與平板的版面供人工檢視。
+- `WidgetTapTest`、`WidgetPermissionTest`、`WidgetUpdateTest`、`WidgetRestoreTest` 檢查點擊、權限、更新與換手機；`WidgetEditorScreenTest` 檢查離開前的詢問、摺疊與各種視窗。
+- 這些都不是手機截圖。Samsung One UI 及其他廠牌的桌面仍需實機確認。
 
-- 完整版：日期時間、機型、電量、電池溫度、記憶體與儲存空間。精簡版預設電量與溫度；既有資源版保留。
-- `WidgetSettingsStore` 以 AppWidget ID 分開儲存背景模式、不透明度、背景／文字／強調色、日期時鐘／機型／欄位及點擊動作。刪除小工具只移除該 ID 設定。
-- 設定 Activity 使用實際 RemoteViews 與本機快照即時預覽；方格只在預覽容器中，絕不輸出至桌面。取消不儲存，確認後更新桌面。可由 Launcher 重新設定或 App 總覽的「設定已加入的小工具」進入。
-- 窄版及大字體改單欄，較矮時採緊湊列，不直接刪除已選欄位；過多欄位或較大字體請加大小工具。API 31+ 使用系統提供的尺寸清單，舊版提供直向／橫向 RemoteViews。
-- 機型採本機公開名稱表，無法對應時保留 Build.MODEL，不拿內部代號當市售名。所有即時數據來自既有 HardwareRepository；讀取失敗顯示 —，進度條不以假 0 補值。
-- 電池溫度來自 Android 電池 API。RAM 為系統使用量（含快取）；儲存為 App 資料所在分割區。CPU 欄位是可讀核心最高頻率，不是使用率。
-- 可選流量為 TrafficStats.getTotalRxBytes + getTotalTxBytes，僅成功且非 UNSUPPORTED 時提供；以「自開機累計」標記期間，不等於行動電信帳單或每月統計，不要求額外敏感權限。
-- 資料皆為附時間的快照。系統約 30 分鐘排程，可能延後；App 前景約 30 秒同步，↻ 可手動取樣。時鐘由 TextClock 的桌面端更新，沒有秒級背景輪詢、定時喚醒或常駐服務。
+官方依據：
 
-官方 AppWidget 依據：
-
-- https://developer.android.com/reference/android/widget/RemoteViews
 - https://developer.android.com/develop/ui/views/appwidgets/layouts
+- https://developer.android.com/develop/ui/views/appwidgets/enhance
 - https://developer.android.com/develop/ui/views/appwidgets/configuration
+- https://developer.android.com/reference/android/widget/RemoteViews
 - https://developer.android.com/reference/android/net/TrafficStats
 
-## 驗證範圍
+## App 內的液態玻璃
 
-必要純 Kotlin 測試、Robolectric API 34 原生圖形測試、Lint 及 App／Android 測試 APK 建置，結果統一記於 BUILD-REPORT.md。本機渲染圖是測試環境，不是 Samsung 手機截圖；硬體數據範例只存在測試來源。
+只有浮在畫面上的部分是玻璃：導覽列、右上角按鈕、設定面板與對話框。資訊卡維持實色，玻璃裡面也不再放玻璃。作法寫在各檔案的說明：
 
-必須留待手機：One UI Launcher 的放置／縮放／重新設定、背景排程、桌布上透明視覺效果，以及 Samsung GPU 上即時 Backdrop 折射的流暢度。不能以 JVM 渲染取代實機驗收。
+- `GlassCompatibility.kt`：什麼情況用哪一種畫法。
+- `NavigationGlassSurface.kt`：玻璃的材質；`GlassAppearance.kt`：依後方畫面決定深淺。
+- `LiquidNavigation.kt` 與 `NavigationMotion.kt`：導覽列與選取泡泡。點按、拖曳、取消與由右至左的版面共用同一個位置，放開後才切換一次頁面。
+- `LiquidLens.kt`：放大鏡。`LiquidPhysics.kt`：按壓與回彈。`LiquidControls.kt`：開關、滑桿與分段選擇。
 
-本機 Robolectric API 34 的 Windows 原生 Skia 不支援 AGSL child shader `eval`（上游 issue #9691）。此情況由公開 RuntimeShader 能力探測攔截並回退一般卡片；不將此結果誤認為 Samsung 實機相容性結果。另有特效編譯錯誤回退，避免資訊頁崩潰。
+改編自哪些專案、改了什麼，見 THIRD_PARTY_NOTICES.md 與 `app/src/main/assets/licenses/Backdrop-Catalog-NOTICE.txt`。
 
-- https://github.com/robolectric/robolectric/issues/9691
+### 測試與限制
 
-
-## v0.6.6 電池底部修正
-
-主要 LazyColumn 使用 Scaffold 的完整上下留白並 clipToBounds。互動卡片與匯入按鈕不再進入底部導覽的捕捉區；導覽仍取樣本 App 背景層與隔離的圖示／標籤層。深／淺色與 1.0／1.6 倍字體以實際 AppScrollContent＋GlassNavigation 驗證邊界。玻璃預設關閉；本機圖片僅驗證回退與排版，仍不代表 Samsung AGSL 畫質實測。
-
-
-## v0.6.7 導覽泡泡裁切
-
-背景膠囊、放大圖示捕捉與玻璃泡泡改同層。背景的 drawBackdrop shape 只處理自身，不再當泡泡祖先；外層 clip=false 並依字體／泡泡高度保留上下溢出。隱藏捕捉來源涵蓋整個溢出容器，放大標籤不再被原框剪掉。靜止玻璃泡為槽位寬約 1.06、高 1.22；按壓目標約 1.2／1.4，加上有界速度形變；一般關閉模式保留較小回饋。字體 1.0／1.6／2.0、首尾分頁及按壓座標加入實際元件測試。背景與泡泡共用 Backdrop 2.0.1，不換成假玻璃素材；本機仍無 AGSL 真機畫質驗證。
+- Windows 上的 Robolectric 不支援 AGSL 子著色器的 `eval`（[robolectric #9691](https://github.com/robolectric/robolectric/issues/9691)），本機測試看不到 Android 13 以上的折射畫法，只能檢查版面、動畫座標、語意與其他畫法。折射的樣子要用裝置測試（`GlassDeviceTest`、`GlassSamplingDeviceTest`）或在手機上看。
+- 流暢度的量法見 NAVIGATION-PERFORMANCE.md。

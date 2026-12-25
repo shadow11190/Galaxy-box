@@ -1,0 +1,7 @@
+<!-- The same as widget_glass_veiled for the row of devices. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:forceDarkAllowed="false" tools:targetApi="29">
+    <ImageView android:id="@+id/widget_veil" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:src="@drawable/widget_veil" android:importantForAccessibility="no" />
+    <include layout="@layout/widget_glass_bar" />
+</FrameLayout>

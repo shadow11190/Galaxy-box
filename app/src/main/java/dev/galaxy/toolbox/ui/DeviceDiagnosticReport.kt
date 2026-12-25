@@ -1,12 +1,16 @@
 package dev.galaxy.toolbox.ui
 
 import dev.galaxy.toolbox.ToolboxState
+import dev.galaxy.toolbox.model.ByteUsage
+import dev.galaxy.toolbox.model.HardwareCategory
 import dev.galaxy.toolbox.model.Reading
+import dev.galaxy.toolbox.model.TemperatureReadStatus
 import dev.galaxy.toolbox.model.TemperatureReading
 import dev.galaxy.toolbox.model.TemperatureSelection
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
+import java.util.Locale
 
 internal data class ReportBuildFields(
     val manufacturer: String?,
@@ -21,7 +25,7 @@ internal data class ReportBuildFields(
     val sdk: Int,
 )
 
-/** A small, explicit allowlist keeps network identifiers, serials, and imported reports out. */
+/** A small, explicit allowlist keeps network identifiers and serials out. */
 internal object DeviceDiagnosticReport {
     private val hardwareLabels = setOf(
         "裝置名稱", "裝置型號", "地區版本", "品牌 / 製造商", "內部裝置代號",
@@ -29,6 +33,27 @@ internal object DeviceDiagnosticReport {
         "CPU 品牌／架構（規格）", "CPU 製程（規格）", "GPU 名稱",
         "GPU 型號（晶片規格）", "Android / API", "安全性更新日期",
     )
+
+    /** The only hardware rows that may leave the device; the file and the text for messages both use them. */
+    private fun reportable(readings: List<Reading>) =
+        readings.filter { it.label in hardwareLabels && HardwareCategory.of(it) != HardwareCategory.AUDIO }
+
+    /** A short text for a message, in the language and temperature unit of the app. */
+    fun summary(state: ToolboxState, appVersion: String, language: AppLanguage, unit: TemperatureDisplayUnit, nowMs: Long): String {
+        val snapshot = state.snapshot
+        val temperatures = TemperatureSelection.summary(state.temperatures, nowMs)
+        fun gib(bytes: Long) = String.format(Locale.ROOT, "%.1f GiB", bytes / 1073741824.0)
+        fun usage(label: String, usage: ByteUsage?) = Reading(label, usage?.let { "${it.percent}% · ${gib(it.used)} / ${gib(it.total)}" }, "")
+        fun temperature(label: String, reading: TemperatureReading?) = Reading(label, reading?.displayValue(nowMs), "")
+        val live = snapshot.battery + listOf(usage("記憶體用量", snapshot.memory), usage("儲存空間用量", snapshot.storage),
+            temperature("CPU 溫度", temperatures.cpu), temperature("GPU 溫度", temperatures.gpu))
+        return buildString {
+            appendLine("${AppText.translate("裝置摘要", language)} · Galaxy Box $appVersion")
+            reportable(state.hardware).filterNot { it.missing }.forEach { appendLine(readingText(it, language, unit)) }
+            snapshot.sampledAtMillis?.let { appendLine(AppText.translate("讀取時間 ${readingTime(it, language)}", language)) }
+            live.filterNot { it.missing }.forEach { appendLine(readingText(it, language, unit)) }
+        }.trimEnd()
+    }
 
     fun render(state: ToolboxState, build: ReportBuildFields, appVersion: String, exportedAtMs: Long): String {
         val snapshot = state.snapshot
@@ -45,7 +70,7 @@ internal object DeviceDiagnosticReport {
             put("appVersion", appVersion)
             put("exportedAt", Instant.ofEpochMilli(exportedAtMs).toString())
             put("exportedAtMs", exportedAtMs)
-            put("scope", "本機唯讀裝置與監控快照；不含 Bugreport、序號、網路識別與帳號資訊")
+            put("scope", "本機唯讀裝置與監控快照；不含序號、網路識別與帳號資訊")
             put("androidBuild", JSONObject().apply {
                 put("manufacturer", build.manufacturer.json())
                 put("brand", build.brand.json())
@@ -62,7 +87,7 @@ internal object DeviceDiagnosticReport {
             })
             put("hardwareLoadedAtMs", state.hardwareLoadedAtMs.json())
             put("hardware", JSONArray().apply {
-                state.hardware.filter { it.label in hardwareLabels }.forEach { put(it.toJson(state.hardwareLoadedAtMs)) }
+                reportable(state.hardware).forEach { put(it.toJson(state.hardwareLoadedAtMs)) }
             })
             put("monitor", JSONObject().apply {
                 put("sampledAtMs", sampleAt.json())
@@ -86,6 +111,7 @@ internal object DeviceDiagnosticReport {
                             put("index", core.index)
                             put("currentKHz", core.currentKHz.json())
                             put("maximumKHz", core.maximumKHz.json())
+                            put("status", status(core.currentKHz, core.status))
                             put("source", "/sys/devices/system/cpu/cpu${core.index}/cpufreq")
                         })
                     }
@@ -107,10 +133,14 @@ internal object DeviceDiagnosticReport {
         }.toString(2)
     }
 
+    /** The reason for a missing value has the same name here as in the temperature export. */
+    private fun status(value: Any?, reason: TemperatureReadStatus?) = if (value != null) "available" else reason?.name ?: "unknown"
+
     private fun Reading.toJson(readAtMs: Long?) = JSONObject().apply {
         put("label", label)
         put("value", value.json())
-        put("status", if (value == null) "unknown" else "available")
+        put("status", status(value, status))
+        put("reliability", reliability.name)
         put("source", source)
         put("detail", detail)
         put("readAtMs", readAtMs.json())

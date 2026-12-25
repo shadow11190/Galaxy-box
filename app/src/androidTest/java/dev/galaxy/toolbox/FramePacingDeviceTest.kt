@@ -3,6 +3,7 @@ package dev.galaxy.toolbox
 import android.graphics.Rect
 import android.os.*
 import android.view.*
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONArray
@@ -38,37 +39,45 @@ class FramePacingDeviceTest {
                 requestedHz = activity.window.attributes.preferredRefreshRate
                 activity.window.addOnFrameMetricsAvailableListener(listener,Handler(worker.looper))
             }
-            fun tab(text: String): Rect {
-                val root = instrumentation.uiAutomation.rootInActiveWindow ?: error("No accessibility window")
-                val height = instrumentation.targetContext.resources.displayMetrics.heightPixels
-                return root.findAccessibilityNodeInfosByText(text).map { node ->
-                    Rect().also { node.getBoundsInScreen(it) }
-                }.filter { it.centerY() > height * .65f && !it.isEmpty }.maxByOrNull { it.centerY() }
-                    ?: error("Bottom navigation tab not found: $text")
+            // Compose does not answer a search by text, so this walks through everything on the screen.
+            fun nodes(node: AccessibilityNodeInfo?): List<AccessibilityNodeInfo> = if (node == null) emptyList() else listOf(node) + (0 until node.childCount).flatMap { nodes(node.getChild(it)) }
+            fun shown(text: String) = nodes(instrumentation.uiAutomation.rootInActiveWindow).filter { it.text?.toString() == text || it.contentDescription?.toString() == text }
+                .map { node -> Rect().also { node.getBoundsInScreen(it) } }.filter { !it.isEmpty }
+            // The app speaks the language of the phone, and a slow device needs a moment until its window can be read.
+            fun places(vararg names: String): List<Rect> {
+                val end = SystemClock.uptimeMillis() + 10_000
+                while (SystemClock.uptimeMillis() < end) { names.forEach { name -> shown(name).takeIf { it.isNotEmpty() }?.let { return it } }; SystemClock.sleep(200) }
+                val front = instrumentation.uiAutomation.rootInActiveWindow
+                error("Navigation tab not found: ${names.joinToString()} in ${front?.packageName}: ${nodes(front).mapNotNull { it.text ?: it.contentDescription }.take(12)}")
             }
-            val first = tab("總覽"); val last = tab("檢測")
-            val y = first.exactCenterY()
+            // The bar is at the lower edge of a narrow window and at the left edge of a wide one.
+            val height = instrumentation.targetContext.resources.displayMetrics.heightPixels
+            val low = places("總覽","总览","Overview").any { it.centerY() > height * .65f }
+            fun tab(vararg names: String) = places(*names).let { all -> if (low) all.maxBy { it.centerY() } else all.minBy { it.centerX() } }
+            val first = tab("總覽","总览","Overview"); val last = tab("檢測","检测","Tests")
             // FrameMetrics timestamps use CLOCK_MONOTONIC (suspend time excluded).
             val startNs = System.nanoTime()
-            fun drag(from: Float, to: Float) {
+            fun drag(from: Rect, to: Rect) {
                 val down = SystemClock.uptimeMillis()
-                fun send(action: Int, x: Float) {
+                fun send(action: Int, part: Float) {
+                    val x = from.exactCenterX() + (to.exactCenterX() - from.exactCenterX()) * part
+                    val y = from.exactCenterY() + (to.exactCenterY() - from.exactCenterY()) * part
                     val event = MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,x,y,0)
                     try { instrumentation.sendPointerSync(event) } finally { event.recycle() }
                 }
-                send(MotionEvent.ACTION_DOWN,from)
+                send(MotionEvent.ACTION_DOWN,0f)
                 val cadence = (1000f / reportedHz.coerceAtLeast(30f)).toLong().coerceAtLeast(2L)
                 val steps = (320L / cadence).toInt().coerceAtLeast(12)
                 for (i in 1..steps) {
                     SystemClock.sleep(cadence)
-                    send(MotionEvent.ACTION_MOVE,from+(to-from)*i/steps)
+                    send(MotionEvent.ACTION_MOVE,i.toFloat()/steps)
                 }
-                send(MotionEvent.ACTION_UP,to)
+                send(MotionEvent.ACTION_UP,1f)
                 SystemClock.sleep(90) // interrupt the settling spring with the next drag
             }
-            repeat(6) { drag(first.exactCenterX(),last.exactCenterX()); drag(last.exactCenterX(),first.exactCenterX()) }
+            repeat(6) { drag(first,last); drag(last,first) }
             val endNs = System.nanoTime()
-            scenario.onActivity { it.window.removeOnFrameMetricsAvailableListener(listener) }
+            scenario.onActivity { it.window.removeOnFrameMetricsAvailableListener(listener); window = null }
             val frames = synchronized(records) { records.filter { it.first in startNs..endNs }.toList() }
             val durations = frames.map { it.second / 1_000_000.0 }.sorted()
             fun percentile(p: Double) = durations.takeIf { it.isNotEmpty() }?.let { it[((it.size-1)*p).toInt()] }

@@ -1,7 +1,13 @@
-<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="31"
-    android:minWidth="150dp" android:minHeight="180dp" android:minResizeWidth="150dp" android:minResizeHeight="180dp"
+<!-- min sizes decide on launchers without target cells (Android 11 and older, some vendor launchers) and on narrower grids.
+     The small minResize values are needed: a launcher drops the target cells when they are larger than the target.
+     The largest size covers a wide unfolded phone; beyond it there would only be more empty glass. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp" android:minHeight="110dp"
+    android:minResizeWidth="40dp" android:minResizeHeight="40dp"
+    android:maxResizeWidth="1000dp" android:maxResizeHeight="600dp"
     android:targetCellWidth="2" android:targetCellHeight="2" android:resizeMode="horizontal|vertical"
-    android:configure="dev.galaxy.toolbox.widgets.WidgetConfigurationActivity" android:widgetFeatures="reconfigurable|configuration_optional"
-    android:updatePeriodMillis="1800000" android:widgetCategory="home_screen"
-    android:initialLayout="@layout/widget_dashboard" android:previewLayout="@layout/widget_picker_preview_battery"
-    android:previewImage="@drawable/widget_preview" android:description="@string/widget_battery_description" />
+    android:updatePeriodMillis="1800000" android:initialLayout="@layout/widget_loading"
+    android:previewImage="@drawable/widget_picture_battery"
+    android:configure="dev.galaxy.toolbox.widgets.WidgetConfigurationActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional" android:widgetCategory="home_screen"
+    android:description="@string/widget_battery_description" />

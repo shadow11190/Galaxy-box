@@ -7,6 +7,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.MediaCodecList
 import android.os.Build
+import dev.galaxy.toolbox.model.MissingValue
 
 internal data class ActiveRecording(
     val inputPort: String,
@@ -37,10 +38,13 @@ internal data class AudioCapabilitySnapshot(
 )
 
 internal object LiveAudioInspector {
+    private const val LIVE_FAILED = "部分資料讀取失敗，稍後會自動重試。"
+    private const val CAPABILITIES_FAILED = "部分資料讀取失敗，重新開啟此頁可再試一次。"
+
     fun read(context: Context): AudioLiveSnapshot {
         val now = System.currentTimeMillis()
         val manager = context.getSystemService(AudioManager::class.java)
-            ?: return AudioLiveSnapshot(null, null, null, now, "AudioManager 無法取得")
+            ?: return AudioLiveSnapshot(null, null, null, now, LIVE_FAILED)
         val playback = runCatching { manager.activePlaybackConfigurations.size }
         val routes = if (Build.VERSION.SDK_INT >= 33) runCatching {
             val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
@@ -62,13 +66,13 @@ internal object LiveAudioInspector {
             recording.getOrNull(),
             now,
             listOfNotNull(playback.exceptionOrNull(), routes?.exceptionOrNull(), recording.exceptionOrNull())
-                .takeIf { it.isNotEmpty() }?.joinToString { it.javaClass.simpleName }
+                .onEach(Failures::log).firstOrNull()?.let { LIVE_FAILED }
         )
     }
 
     fun capabilities(context: Context): AudioCapabilitySnapshot {
         val manager = context.getSystemService(AudioManager::class.java)
-            ?: return AudioCapabilitySnapshot(emptyList(), emptyList(), "AudioManager 無法取得")
+            ?: return AudioCapabilitySnapshot(emptyList(), emptyList(), CAPABILITIES_FAILED)
         val dsd = if (Build.VERSION.SDK_INT >= 34) runCatching {
             manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).flatMap { device ->
                 device.audioProfiles.filter { it.format == AudioFormat.ENCODING_DSD }.map { profile ->
@@ -100,12 +104,12 @@ internal object LiveAudioInspector {
             codecs.getOrDefault(emptyList()),
             dsd?.getOrDefault(emptyList()) ?: emptyList(),
             listOfNotNull(codecs.exceptionOrNull(), dsd?.exceptionOrNull())
-                .takeIf { it.isNotEmpty() }?.joinToString { it.javaClass.simpleName }
+                .onEach(Failures::log).firstOrNull()?.let { CAPABILITIES_FAILED }
         )
     }
 
     internal fun format(value: AudioFormat?): String {
-        if (value == null) return "未公開"
+        if (value == null) return MissingValue.NOT_OFFERED
         val rate = value.sampleRate.takeIf { it > 0 }?.toString()?.plus(" Hz") ?: "取樣率未知"
         val channels = value.channelCount.takeIf { it > 0 }?.toString()?.plus(" 聲道") ?: "聲道未知"
         return rate + " · " + channels + " · " + encoding(value.encoding)

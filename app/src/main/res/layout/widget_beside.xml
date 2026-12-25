@@ -1,0 +1,4 @@
+<!-- A dial with its column next to the list, over all the height that is left. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_row"
+    android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+    android:orientation="horizontal" android:baselineAligned="false" />

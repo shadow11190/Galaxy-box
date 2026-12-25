@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The weight lets the text give way on a narrow screen or with large letters, so that the button never loses its size. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content" android:layout_height="wrap_content"
+    android:background="@drawable/monitor_panel" android:orientation="horizontal">
+    <TextView android:id="@+id/monitor_text"
+        android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:minWidth="178dp" android:minLines="3" android:paddingStart="14dp" android:paddingTop="10dp" android:paddingEnd="0dp" android:paddingBottom="10dp"
+        android:textColor="@color/monitor_panel_text" android:textSize="13sp" />
+    <ImageButton android:id="@+id/monitor_close"
+        android:layout_width="48dp" android:layout_height="48dp"
+        android:background="@drawable/monitor_touch" android:padding="12dp" android:scaleType="fitCenter"
+        android:src="@drawable/ic_monitor_close" />
+</LinearLayout>

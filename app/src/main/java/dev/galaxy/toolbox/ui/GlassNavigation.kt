@@ -1,28 +1,20 @@
 package dev.galaxy.toolbox.ui
 
-import android.app.ActivityManager
-import android.content.*
-import android.os.Build
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
-/** Capture only when hardware blur is supported and its power cost is appropriate. */
+/** Glass needs a window that is drawn by the graphics processor. Nothing else can take it away. */
 @Composable
 internal fun rememberGlassAvailable(): Boolean {
-    val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val view = LocalView.current
-    fun available() = GlassCompatibility.canUse(Build.VERSION.SDK_INT, view.isHardwareAccelerated,
-        context.getSystemService(ActivityManager::class.java).isLowRamDevice)
-    var supported by remember(context) { mutableStateOf(available()) }
-    DisposableEffect(context, lifecycle) {
+    var supported by remember(view) { mutableStateOf(view.isHardwareAccelerated) }
+    DisposableEffect(view, lifecycle) {
         // The first composition can run before the View has an accelerated window.
-        val refresh = Runnable { supported = available() }
+        val refresh = Runnable { supported = view.isHardwareAccelerated }
         val attachment = object : android.view.View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: android.view.View) { v.post(refresh) }
             override fun onViewDetachedFromWindow(v: android.view.View) { supported = false }
@@ -30,7 +22,7 @@ internal fun rememberGlassAvailable(): Boolean {
         view.addOnAttachStateChangeListener(attachment)
         view.post(refresh)
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) supported = available()
+            if (event == Lifecycle.Event.ON_RESUME) supported = view.isHardwareAccelerated
         }
         lifecycle.addObserver(observer)
         onDispose {

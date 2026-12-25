@@ -1,24 +1,15 @@
+<!-- Android 12 and later. Only the listed files are saved; the reasons are in backup_rules.xml, which has the same list. -->
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="root" path="." />
-        <exclude domain="file" path="." />
-        <exclude domain="database" path="." />
-        <exclude domain="sharedpref" path="." />
-        <exclude domain="external" path="." />
-        <exclude domain="device_root" path="." />
-        <exclude domain="device_file" path="." />
-        <exclude domain="device_database" path="." />
-        <exclude domain="device_sharedpref" path="." />
+        <include domain="sharedpref" path="display.xml" />
+        <include domain="file" path="datastore/appearance_v1.preferences_pb" />
+        <include domain="sharedpref" path="widget_settings_v1.xml" />
+        <include domain="sharedpref" path="custom_background.xml" />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="root" path="." />
-        <exclude domain="file" path="." />
-        <exclude domain="database" path="." />
-        <exclude domain="sharedpref" path="." />
-        <exclude domain="external" path="." />
-        <exclude domain="device_root" path="." />
-        <exclude domain="device_file" path="." />
-        <exclude domain="device_database" path="." />
-        <exclude domain="device_sharedpref" path="." />
+        <include domain="sharedpref" path="display.xml" />
+        <include domain="file" path="datastore/appearance_v1.preferences_pb" />
+        <include domain="sharedpref" path="widget_settings_v1.xml" />
+        <include domain="sharedpref" path="custom_background.xml" />
     </device-transfer>
 </data-extraction-rules>

@@ -33,12 +33,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.galaxy.toolbox.data.A2dpCodecAccess
+import dev.galaxy.toolbox.data.Failures
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -46,6 +48,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val CODEC_FRESH_MS = 12_000L
+private const val CHECKING_LINK = "已完成系統確認，正在核對耳機關聯"
 private data class CodecObservation(val status: BluetoothCodecStatus, val elapsedRealtime: Long)
 private data class MediaVolume(val current: Int, val maximum: Int)
 
@@ -70,20 +73,23 @@ internal fun A2dpCodecPanel(
     var observation by remember(address) { mutableStateOf<CodecObservation?>(null) }
     var readError by remember(address) { mutableStateOf<String?>(null) }
     var actionMessage by remember(address) { mutableStateOf<String?>(null) }
+    var actionFailed by remember(address) { mutableStateOf(false) }
+    fun say(message: String?, failed: Boolean = false) { actionMessage = message; actionFailed = failed }
+    val actionColor = if (actionFailed) GalaxyPalette.error else Muted
     var associationBusy by remember(address) { mutableStateOf(false) }
     var switchBusy by remember(address) { mutableStateOf(false) }
     var refresh by remember(address) { mutableIntStateOf(0) }
     var now by remember(address) { mutableStateOf(SystemClock.elapsedRealtime()) }
     var volume by remember(address) { mutableStateOf<MediaVolume?>(null) }
     var batteryLevel by remember(address) { mutableStateOf<Int?>(null) }
-    var optionsExpanded by remember(address) { mutableStateOf(false) }
+    var optionsExpanded by rememberSaveable(address) { mutableStateOf(false) }
 
     val associationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
     ) { result ->
         associationBusy = false
-        actionMessage = if (result.resultCode == Activity.RESULT_OK)
-            "已完成系統確認，正在核對耳機關聯" else "已取消耳機關聯"
+        say(if (result.resultCode == Activity.RESULT_OK)
+            CHECKING_LINK else "已取消耳機關聯")
         refresh++
     }
 
@@ -109,6 +115,8 @@ internal fun A2dpCodecPanel(
                 association = linked.getOrNull()
                 if (linked.isFailure) readError = A2dpCodecAccess.failureMessage(linked.exceptionOrNull()!!)
                 if (linked.getOrNull() == true) {
+                    // Only this message ends here. What became of a change of the codec stays to be read.
+                    if (actionMessage == CHECKING_LINK) say(null)
                     val result = withContext(Dispatchers.IO) {
                         runCatching { A2dpCodecAccess.read(profile, device) }
                     }
@@ -151,7 +159,7 @@ internal fun A2dpCodecPanel(
         val snapshot = status ?: return
         if (switchBusy) return
         switchBusy = true
-        actionMessage = "已提出偏好，正在讀回實際編碼"
+        say("已提出偏好，正在讀回實際編碼")
         scope.launch {
             try {
                 val requested = withContext(Dispatchers.IO) {
@@ -161,7 +169,7 @@ internal fun A2dpCodecPanel(
                     }
                 }
                 if (requested.isFailure) {
-                    actionMessage = A2dpCodecAccess.failureMessage(requested.exceptionOrNull()!!)
+                    say(A2dpCodecAccess.failureMessage(requested.exceptionOrNull()!!), failed = true)
                     return@launch
                 }
                 delay(1_500)
@@ -178,16 +186,16 @@ internal fun A2dpCodecPanel(
                         ?: "偏好已送出，但系統未回報實際編碼"
                 }
                 val actual = latest?.codecConfig
-                actionMessage = when {
+                val switched = actual != null && A2dpCodecAccess.codecName(actual) == A2dpCodecAccess.codecName(option)
+                say(when {
                     actual == null -> "偏好已送出，無法確認是否套用"
-                    A2dpCodecAccess.codecName(actual) != A2dpCodecAccess.codecName(option) ->
-                        "系統目前仍使用 ${A2dpCodecAccess.describe(actual)}"
+                    !switched -> "系統目前仍使用 ${A2dpCodecAccess.describe(actual)}"
                     (rate != 0 && actual.sampleRate != rate) ||
                         (depth != 0 && actual.bitsPerSample != depth) ||
                         (channel != 0 && actual.channelMode != channel) ->
                         "編碼已選用；部分選項未套用。目前：${A2dpCodecAccess.describe(actual)}"
                     else -> "已讀回目前設定：${A2dpCodecAccess.describe(actual)}"
-                }
+                }, failed = !switched)
             } finally {
                 switchBusy = false
             }
@@ -216,7 +224,7 @@ internal fun A2dpCodecPanel(
             style = GalaxyTypography.bodySmall) }
         batteryLevel?.let { GalaxyText("耳機電量（系統回報）$it%", color = Muted,
             style = GalaxyTypography.bodySmall) }
-        readError?.let { GalaxyText(it, color = Muted, style = GalaxyTypography.bodySmall) }
+        readError?.let { GalaxyText(it, color = GalaxyPalette.error, style = GalaxyTypography.bodySmall) }
     }
 
     if (!companionSupported || manager == null) {
@@ -231,7 +239,7 @@ internal fun A2dpCodecPanel(
             if (association == false) {
                 GalaxyTextButton(enabled = !associationBusy, onClick = {
                     associationBusy = true
-                    actionMessage = null
+                    say(null)
                     val request = AssociationRequest.Builder()
                         .addDeviceFilter(BluetoothDeviceFilter.Builder().setAddress(address).build())
                         .setSingleDevice(true).build()
@@ -244,7 +252,7 @@ internal fun A2dpCodecPanel(
                                 associationLauncher.launch(IntentSenderRequest.Builder(sender).build())
                             }.onFailure {
                                 associationBusy = false
-                                actionMessage = A2dpCodecAccess.failureMessage(it)
+                                say(A2dpCodecAccess.failureMessage(it), failed = true)
                             }
                         }
                         override fun onAssociationPending(intentSender: IntentSender) = launch(intentSender)
@@ -255,17 +263,19 @@ internal fun A2dpCodecPanel(
                         }
                         override fun onFailure(error: CharSequence?) {
                             associationBusy = false
-                            actionMessage = "系統未建立關聯：$error"
+                            Failures.log(IllegalStateException("Companion device association: $error"))
+                            // Somebody who closed the system's dialog has already been told that it was cancelled.
+                            if (actionMessage == null) say("系統未建立關聯，請確認耳機已連線後再試一次。", failed = true)
                         }
                     }
                     runCatching { manager.associate(request, context.mainExecutor, callback) }
                         .onFailure {
                             associationBusy = false
-                            actionMessage = A2dpCodecAccess.failureMessage(it)
+                            say(A2dpCodecAccess.failureMessage(it), failed = true)
                         }
                 }) { GalaxyText(if (associationBusy) "等待系統確認" else "關聯目前耳機") }
             }
-            actionMessage?.let { GalaxyText(it, color = Muted, style = GalaxyTypography.bodySmall) }
+            actionMessage?.let { GalaxyText(it, color = actionColor, style = GalaxyTypography.bodySmall) }
         }
     } else {
         if (options.isNotEmpty()) {
@@ -276,11 +286,11 @@ internal fun A2dpCodecPanel(
                         if (A2dpCodecAccess.codecName(it) == currentName) optionsExpanded = true
                         else request(it)
                     })
-                actionMessage?.let { GalaxyText(it, color = Muted, style = GalaxyTypography.bodySmall) }
+                actionMessage?.let { GalaxyText(it, color = actionColor, style = GalaxyTypography.bodySmall) }
             }
         } else if (actionMessage != null) {
             InfoCard("編碼狀態") {
-                GalaxyText(actionMessage!!, color = Muted, style = GalaxyTypography.bodySmall)
+                GalaxyText(actionMessage!!, color = actionColor, style = GalaxyTypography.bodySmall)
             }
         }
 
@@ -331,11 +341,11 @@ internal fun A2dpCodecPanel(
                     val removed = withContext(Dispatchers.IO) {
                         runCatching { A2dpCodecAccess.removeAssociation(context, address) }
                     }
-                    actionMessage = when {
+                    say(when {
                         removed.isFailure -> A2dpCodecAccess.failureMessage(removed.exceptionOrNull()!!)
                         removed.getOrNull() == true -> "已解除這副耳機的 App 關聯"
                         else -> "找不到這副耳機的 App 關聯"
-                    }
+                    }, failed = removed.getOrNull() != true)
                     refresh++
                 }
             }) { GalaxyText("解除耳機關聯") }

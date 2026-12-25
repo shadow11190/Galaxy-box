@@ -1,0 +1,9 @@
+<!-- In the opening of a dial that stands beside others: its name and detail, which the description of its value already contains. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_horizontal"
+    android:orientation="vertical" android:gravity="center_horizontal" android:importantForAccessibility="noHideDescendants">
+    <TextView android:id="@+id/widget_metric_label" style="@style/WidgetText.OnDark" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+    <TextView android:id="@+id/widget_metric_detail" style="@style/WidgetText.OnDark.Faint" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" android:visibility="gone" />
+</LinearLayout>

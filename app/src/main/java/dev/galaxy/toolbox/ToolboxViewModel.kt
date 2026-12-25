@@ -1,10 +1,13 @@
 package dev.galaxy.toolbox
 
 import android.app.Application
+import android.app.KeyguardManager
+import android.os.PowerManager
+import android.util.DisplayMetrics
+import android.view.Display
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.update
-import dev.galaxy.toolbox.data.FirmwareRepository
 import dev.galaxy.toolbox.data.HardwareRepository
 import dev.galaxy.toolbox.data.TemperatureHistory
 import dev.galaxy.toolbox.model.*
@@ -16,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import android.os.SystemClock
 import android.os.BatteryManager
 import dev.galaxy.toolbox.data.ChargingTestHistory
+import dev.galaxy.toolbox.data.Failures
 import dev.galaxy.toolbox.widgets.WidgetUpdates
 import dev.galaxy.toolbox.diagnostics.*
 
@@ -23,6 +27,8 @@ data class ToolboxState(
     val snapshot: Snapshot = Snapshot(),
     val hardware: List<Reading> = emptyList(),
     val hardwareLoadedAtMs: Long? = null,
+    /** The last read of these pages failed; their rows are still those of the read before. */
+    val outdated: Set<HardwareCategory> = emptySet(),
     val cameraBusy: Boolean = false,
     val shizuku: ShizukuAvailability = ShizukuAvailability(),
     val privilegedBusy: Boolean = false,
@@ -30,13 +36,13 @@ data class ToolboxState(
     val privilegedBattery: PrivilegedSnapshot? = null,
     val privilegedGpu: PrivilegedSnapshot? = null,
     val privilegedError: String? = null,
-    val history: List<Float> = emptyList(),
-    val firmware: FirmwareResult? = null,
-    val firmwareBusy: Boolean = false,
-    val firmwareError: String? = null,
+    /** The share of the memory in use, from 0 to 1, as it went during the last hour. */
+    val history: List<TimePoint> = emptyList(),
     val monitorError: String? = null,
     val chargingTest: ChargingTestState = ChargingTestState(),
     val temperatures: List<TemperatureReading> = emptyList(),
+    /** The temperature files have been read at least once; before that nothing can be said about missing sensors. */
+    val temperatureSourcesRead: Boolean = false,
     val temperatureHistory: Map<String, List<TemperaturePoint>> = emptyMap(),
     val temperatureNowMs: Long = System.currentTimeMillis()
 )
@@ -44,7 +50,7 @@ data class ToolboxState(
 class ToolboxViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = HardwareRepository(application)
     private val chargingTestHistory = ChargingTestHistory(application)
-    private val mutable = MutableStateFlow(ToolboxState(chargingTest = ChargingTestState(history = chargingTestHistory.read())))
+    private val mutable = MutableStateFlow(ToolboxState())
     private var chargingTestStart = 0L
     private var chargingTestOptions: Triple<Boolean, Boolean, Boolean>? = null
     val state = mutable.asStateFlow()
@@ -58,21 +64,33 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
     }
     private var staticJob: Job? = null
     private var cameraJob: Job? = null
+    private var displayJob: Job? = null
     private var monitor: Job? = null
-    private var firmwareJob: Job? = null
     private var lastWidgetUpdate = -30_000L
     private val temperatureHistory = TemperatureHistory()
     private val temperatureHistoryMutex = Mutex()
     private var temperatureVisible = false
+    /** The app only has a part of the screen, so the widgets may be visible next to it. */
+    var sharesScreen = false
+    private var hidden = false
+    private var inUseElsewhereSince: Long? = null
+    private var interimSavedAt: Long? = null
+    /** With their curves the records are too long to be read on the way to the first picture. */
+    private val chargingRecords = viewModelScope.launch {
+        val records = withContext(Dispatchers.IO) { chargingTestHistory.read() }
+        mutable.update { it.copy(chargingTest = it.chargingTest.copy(history = records)) }
+    }
     init {
         viewModelScope.launch { shizukuClient.availability.collect { next -> mutable.update { it.copy(shizuku = next) } } }
         staticJob = viewModelScope.launch {
             val hardware = withContext(Dispatchers.IO) {
                 runCatching { repository.staticHardware() }.getOrElse {
-                    listOf(Reading("硬體資訊", null, "公開 API", "讀取失敗：${it.message}"))
+                    listOf(Reading("硬體資訊", null, "公開 API", "請關閉 App 後重新開啟，再讀取一次。", status = Failures.reason(it)))
                 }
             }
-            mutable.update { it.copy(hardware = hardware, hardwareLoadedAtMs = System.currentTimeMillis()) }
+            // The rows about the screen come from the window and may already be there.
+            mutable.update { old -> old.copy(hardware = hardware + old.hardware.filter { HardwareCategory.of(it) == HardwareCategory.DISPLAY },
+                hardwareLoadedAtMs = System.currentTimeMillis()) }
         }
     }
     fun refreshShizuku() { shizukuClient.refresh() }
@@ -99,19 +117,38 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
                 mutable.update { if (kind == ProbeKind.BATTERY) it.copy(privilegedBattery = result) else it.copy(privilegedGpu = result) }
             } catch (e: TimeoutCancellationException) { mutable.update { it.copy(privilegedError = "讀取逾時；已停止讀取服務。") } }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { mutable.update { it.copy(privilegedError = "讀取失敗：${e.message ?: e.javaClass.simpleName}；保留上次快照。") } }
+            catch (e: Exception) {
+                val message = Failures.words(e, "讀取失敗，請確認 Shizuku 仍在執行後再試一次。")
+                mutable.update { it.copy(privilegedError = message) }
+            }
             finally { mutable.update { it.copy(privilegedBusy = false) } }
         }
     }
     fun cancelPrivileged() { privilegedJob?.cancel(); shizukuClient.disconnect() }
+    /** What was read before stays when a new read fails; the page then says that it is not the latest. */
+    private fun replaceRows(category: HardwareCategory, read: Result<List<Reading>>) {
+        val rows = read.onFailure(Failures::log).getOrNull()
+        mutable.update { old ->
+            if (rows == null) old.copy(outdated = old.outdated + category)
+            else old.copy(hardware = old.hardware.filterNot { HardwareCategory.of(it) == category } + rows, outdated = old.outdated - category)
+        }
+    }
     fun refreshConnectionDetails(category: HardwareCategory) {
         if (category !in listOf(HardwareCategory.NETWORK, HardwareCategory.AUDIO)) return
         viewModelScope.launch {
             val details = withContext(Dispatchers.IO) {
                 runCatching { if (category == HardwareCategory.NETWORK) dev.galaxy.toolbox.data.ConnectionDetails.network(getApplication())
-                    else dev.galaxy.toolbox.data.ConnectionDetails.audio(getApplication()) }.getOrElse { emptyList() }
+                    else dev.galaxy.toolbox.data.ConnectionDetails.audio(getApplication()) }
             }
-            mutable.update { old -> old.copy(hardware = old.hardware.filterNot { HardwareCategory.of(it) == category } + details) }
+            replaceRows(category, details)
+        }
+    }
+    /** The caller hands over the screen its window is on and a copy of its measures; the activity itself is not kept. */
+    fun refreshDisplayDetails(display: Display, metrics: DisplayMetrics, fontScale: Float) {
+        displayJob?.cancel()
+        displayJob = viewModelScope.launch {
+            val details = withContext(Dispatchers.IO) { dev.galaxy.toolbox.data.HardwareDetails.display(display, metrics, fontScale) }
+            mutable.update { old -> old.copy(hardware = old.hardware.filterNot { HardwareCategory.of(it) == HardwareCategory.DISPLAY } + details) }
         }
     }
     fun refreshCameras() {
@@ -123,17 +160,26 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
                 val cameras = withContext(Dispatchers.IO) {
                     runCatching {
                         dev.galaxy.toolbox.data.CameraDetails.read(getApplication<Application>().getSystemService(android.hardware.camera2.CameraManager::class.java))
-                    }.getOrElse { listOf(Reading("讀取狀態", null, "CameraManager", "無法取得（${it.javaClass.simpleName}）", HardwareCategory.CAMERA, "相機資訊")) }
+                    }
                 }
-                mutable.update { old -> old.copy(hardware = old.hardware.filterNot { HardwareCategory.of(it) == HardwareCategory.CAMERA } + cameras) }
+                replaceRows(HardwareCategory.CAMERA, cameras)
             } finally { mutable.update { it.copy(cameraBusy = false) } }
         }
     }
+    /** A window of the app is visible. A permission dialog or the other half of a split screen does not change that. */
     fun startMonitoring() {
+        hidden = false; inUseElsewhereSince = null
         if (monitor?.isActive == true) return
         pendingPrivileged?.let { kind -> viewModelScope.launch { yield(); readPrivileged(kind) } }
         monitor = viewModelScope.launch {
+            // A charging test needs a battery reading to start and adds itself to the records in the end.
+            chargingRecords.join()
+            var opened = true
             while (isActive) {
+                if (hidden) {
+                    if (!mayStayHidden()) { stopMonitoring(); return@launch }
+                    keepInterimResult()
+                }
                 try {
                     val pollTemperatures = temperatureVisible
                     val rawNext = withContext(Dispatchers.IO) { repository.sample(includeTemperatures = pollTemperatures) }
@@ -147,16 +193,20 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
                         }
                     }
                     mutable.value = mutable.value.copy(snapshot = next, monitorError = null,
-                        history = (mutable.value.history + listOfNotNull(next.memoryUsed)).takeLast(60),
-                        temperatures = readings, temperatureHistory = series, temperatureNowMs = temperatureNow)
+                        history = mutable.value.history.recent(TimePoint(temperatureNow, next.memoryUsed?.toDouble()), temperatureNow),
+                        temperatures = readings, temperatureHistory = series, temperatureNowMs = temperatureNow,
+                        temperatureSourcesRead = mutable.value.temperatureSourcesRead || next.temperatureFilesPolled)
                     sampleChargingTest(next.chargingPower)
                     val now = SystemClock.elapsedRealtime()
-                    if (now - lastWidgetUpdate >= 30_000L) {
+                    // Usually the app hides the home screen, so its widgets get the first values and, when it is left, the last ones.
+                    if ((opened || sharesScreen) && now - lastWidgetUpdate >= 30_000L) {
                         withContext(Dispatchers.IO) { runCatching { WidgetUpdates.publishAll(getApplication(), next) } }
                         lastWidgetUpdate = now
+                        opened = false
                     }
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) {
+                    Failures.log(e)
                     if (mutable.value.chargingTest.active) sampleChargingTest(null)
                     val now = System.currentTimeMillis()
                     val previous = mutable.value.temperatures
@@ -166,18 +216,56 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
                             temperatureHistory.readings() to temperatureHistory.series()
                         }
                     }
-                    mutable.value = mutable.value.copy(monitorError = "取樣失敗：${e.message}", temperatures = readings,
+                    mutable.value = mutable.value.copy(monitorError = "即時數值讀取失敗，稍後會自動重試。", temperatures = readings,
                         temperatureHistory = series, temperatureNowMs = now)
                 }
                 delay(2000)
             }
         }
+        monitor?.invokeOnCompletion {
+            val last = mutable.value.snapshot
+            if (last.sampledAtMillis != null) WidgetUpdates.inBackground { WidgetUpdates.publishAll(getApplication(), last) }
+        }
     }
-    fun stopMonitoring() {
+    /**
+     * No window of the app is visible any more, and it is not just being rebuilt for another size. Closing a foldable or
+     * pressing the power button stops the window as well, so a running charging test or privileged read goes on
+     * until the phone is really used for something else. How long that works with the screen off is up to the system.
+     * Other screens of the app, like the settings of a widget, do not count as something else.
+     */
+    fun onAppHidden() {
+        if (monitor?.isActive != true) return
+        hidden = true; inUseElsewhereSince = null; interimSavedAt = null
+        if (measuring()) keepInterimResult() else stopMonitoring()
+    }
+    private fun stopMonitoring() {
         monitor?.cancel()
         monitor = null
-        if (mutable.value.chargingTest.active) finishChargingTest("離開前景，已結束檢測。")
+        finishChargingTest("已離開 App，檢測已結束。")
         cancelPrivileged()
+    }
+    private fun measuring() = mutable.value.chargingTest.active || privilegedJob?.isActive == true
+    private fun mayStayHidden(): Boolean {
+        if (!measuring()) return false
+        val app = getApplication<Application>()
+        if ((app as? GalaxyBoxApplication)?.screens?.any == true || app.getSystemService(PowerManager::class.java)?.isInteractive == false ||
+            app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) {
+            inUseElsewhereSince = null
+            return true
+        }
+        val now = SystemClock.elapsedRealtime()
+        val since = inUseElsewhereSince ?: now.also { inUseElsewhereSince = it }
+        return now - since < LEFT_AFTER_MS
+    }
+    /** The system may end a hidden app without a word. What the test has measured by then stays in the records. */
+    private fun keepInterimResult() {
+        val now = SystemClock.elapsedRealtime()
+        if (interimSavedAt?.let { now - it < INTERIM_EVERY_MS } == true) return
+        interimSavedAt = now
+        val test = mutable.value.chargingTest
+        if (!test.active) return
+        val history = test.recorded(measuredSoFar(test))
+        if (history != test.history) chargingTestHistory.save(history)
     }
 
     fun startChargingTest() {
@@ -206,6 +294,16 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
 
     fun stopChargingTest() = finishChargingTest("檢測已結束。")
 
+    /** Removes one record for good. If it is the test that has just ended, its result leaves the screen as well. */
+    fun deleteChargingTest(startedAt: Long) {
+        val test = mutable.value.chargingTest
+        val history = test.history.filterNot { it.startedAt == startedAt }
+        if (history.size == test.history.size) return
+        chargingTestHistory.save(history)
+        val shown = !test.active && test.result?.startedAt == startedAt
+        mutable.update { it.copy(chargingTest = if (shown) ChargingTestState(history = history) else test.copy(history = history)) }
+    }
+
     private fun sampleChargingTest(reading: ChargingPowerReading?) {
         val current = mutable.value.chargingTest
         if (!current.active) return
@@ -226,29 +324,24 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
     private fun finishChargingTest(message: String) {
         val test = mutable.value.chargingTest
         if (!test.active) return
-        val completed = test.result?.copy(durationMs = SystemClock.elapsedRealtime() - chargingTestStart)
-        val history = if (completed != null && completed.samples > 0)
-            (listOf(completed) + test.history).take(20) else test.history
+        val completed = measuredSoFar(test)
+        val history = test.recorded(completed)
         mutable.update { it.copy(chargingTest = test.copy(active = false, result = completed, history = history, message = message)) }
         if (history != test.history) chargingTestHistory.save(history)
     }
+    private fun measuredSoFar(test: ChargingTestState) =
+        test.result?.copy(durationMs = SystemClock.elapsedRealtime() - chargingTestStart, points = test.points)
+    private fun ChargingTestState.recorded(result: ChargingTestResult?) =
+        if (result != null && result.samples > 0) (listOf(result) + history).take(20) else history
 
     private fun ChargingPowerReading.testOptions() = Triple(invertCurrent, estimateVoltageEnabled, dualCell)
     fun rescanGpuSources() { repository.rescanGpuSources(); repository.rescanTemperatureSources() }
     fun rescanTemperatureSources() { repository.rescanTemperatureSources() }
     fun setTemperatureVisible(visible: Boolean) { temperatureVisible = visible }
-    override fun onCleared() { shizukuClient.close(); super.onCleared() }
-    fun queryFirmware(model: String, csc: String) {
-        if (firmwareJob?.isActive == true) return
-        val query = try { FirmwareQuery.create(model, csc) }
-        catch (e: Exception) { mutable.value = mutable.value.copy(firmware = null, firmwareError = e.message); return }
-        mutable.value = mutable.value.copy(firmwareBusy = true, firmwareError = null, firmware = null)
-        firmwareJob = viewModelScope.launch {
-            try {
-                val result = withContext(Dispatchers.IO) { FirmwareRepository().fetch(query) }
-                mutable.value = mutable.value.copy(firmwareBusy = false, firmware = result)
-            } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { mutable.value = mutable.value.copy(firmwareBusy = false, firmwareError = "${query.model} / ${query.csc}：${e.message}") }
-        }
+    override fun onCleared() { stopMonitoring(); shizukuClient.close(); super.onCleared() }
+    companion object {
+        /** Switching screens while folding takes a moment; whoever uses the phone this long without the app has left it. */
+        internal const val LEFT_AFTER_MS = 6_000L
+        internal const val INTERIM_EVERY_MS = 30_000L
     }
 }

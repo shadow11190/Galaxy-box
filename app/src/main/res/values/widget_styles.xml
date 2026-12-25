@@ -1,0 +1,40 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Sizes are set in code from the room that is really there, in dp including the user's font scale. -->
+    <style name="WidgetText">
+        <item name="android:textSize">12dp</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:fallbackLineSpacing" tools:targetApi="28">false</item>
+        <item name="android:shadowDx">0</item>
+        <item name="android:shadowDy">0</item>
+        <item name="android:shadowRadius">@dimen/widget_text_shadow_radius</item>
+    </style>
+    <!-- Light text for dark or strongly colored wallpapers. -->
+    <style name="WidgetText.OnDark">
+        <item name="android:textColor">@color/widget_on_dark_secondary</item>
+        <item name="android:shadowColor">@color/widget_on_dark_shadow</item>
+    </style>
+    <style name="WidgetText.OnDark.Strong">
+        <item name="android:textColor">@color/widget_on_dark</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+    </style>
+    <style name="WidgetText.OnDark.Faint">
+        <item name="android:textColor">@color/widget_on_dark_tertiary</item>
+    </style>
+    <!-- Dark text for bright wallpapers. -->
+    <style name="WidgetText.OnLight">
+        <item name="android:textColor">@color/widget_on_light_secondary</item>
+        <item name="android:shadowColor">@color/widget_on_light_shadow</item>
+    </style>
+    <style name="WidgetText.OnLight.Strong">
+        <item name="android:textColor">@color/widget_on_light</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+    </style>
+    <style name="WidgetText.OnLight.Faint">
+        <item name="android:textColor">@color/widget_on_light_tertiary</item>
+    </style>
+</resources>

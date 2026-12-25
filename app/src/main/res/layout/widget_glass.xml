@@ -1,0 +1,25 @@
+<!-- One column of parts with the refresh button at the end. WidgetLayoutPlan decides what is shown and how large.
+     The app has no right-to-left language, so its widgets keep their direction in all of them.
+     The colors already suit the wallpaper: a home screen that darkens everything by itself must leave them alone. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" android:layoutDirection="ltr"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:forceDarkAllowed="false" tools:targetApi="29">
+    <include layout="@layout/widget_glass_panel" />
+    <LinearLayout android:id="@+id/widget_metrics" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical" />
+    <FrameLayout android:id="@+id/widget_waiting" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:accessibilityLiveRegion="polite" />
+    <FrameLayout android:id="@+id/widget_button" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="top|end">
+        <FrameLayout android:id="@+id/widget_busy" android:layout_width="48dp" android:layout_height="48dp" />
+        <FrameLayout android:id="@+id/widget_refresh_place" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="top|end">
+            <ImageView android:id="@+id/widget_refresh_symbol" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:adjustViewBounds="true" android:src="@drawable/ic_widget_refresh" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <!-- Only the place that is touched: far larger than the symbol below it. Screen readers say by themselves when new values are being read. -->
+        <ImageView android:id="@+id/widget_refresh" android:layout_width="48dp" android:layout_height="48dp"
+            android:foreground="@drawable/widget_touch" android:contentDescription="@string/widget_refresh_description"
+            android:accessibilityLiveRegion="polite" />
+    </FrameLayout>
+</FrameLayout>

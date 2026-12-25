@@ -13,10 +13,11 @@ import org.junit.Rule
 import org.junit.Test
 
 class FilmAssistantTest {
-    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 0) val language = TraditionalChinese()
+    @get:Rule(order = 1) val rule = createAndroidComposeRule<MainActivity>()
     @Test fun filmCanHideControlsAndRecoverWithoutLeavingTheTool() {
-        rule.onNodeWithText("檢測").performClick()
-        rule.onNodeWithText("開啟貼膜輔助").performClick()
+        rule.onNodeWithTag("navigation-page-4").performClick()
+        rule.scrollToFilmAssistant().performClick()
         rule.onNodeWithText("邊緣檢視").performClick()
         rule.onNodeWithText("全螢幕開始").performClick()
         rule.onNodeWithText("全螢幕開始").assertDoesNotExist()

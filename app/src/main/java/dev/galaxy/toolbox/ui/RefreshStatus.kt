@@ -6,7 +6,8 @@ import androidx.compose.runtime.*
 import dev.galaxy.toolbox.performance.RefreshSnapshot
 import java.util.Locale
 
-internal val LocalRefreshSnapshot = staticCompositionLocalOf { RefreshSnapshot() }
+/** Not static: the reported rate changes with every touch on some phones, and only the places that show it may follow. */
+internal val LocalRefreshSnapshot = compositionLocalOf { RefreshSnapshot() }
 internal val LocalDisplayModeSetter = staticCompositionLocalOf<(Int?) -> Unit> { {} }
 
 @Composable internal fun RefreshStatus() {

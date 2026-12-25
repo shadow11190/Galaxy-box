@@ -32,6 +32,19 @@ class RefreshPolicyTest {
         assertNull(RefreshPolicy.decide(current,modes,true,true,false).hz)
         assertNull(RefreshPolicy.decide(current,modes,true,false,true).hz)
     }
+    @Test fun aRememberedModeIsRecognisedBySizeAndRateNotByItsNumber() {
+        val saved = PreferredMode.parse(PreferredMode(1440, 3120, 59.94006f).toString())!!
+        assertEquals(PreferredMode(1440, 3120, 59.94006f), saved)
+        val renumbered = listOf(RefreshMode(4, 1440, 3120, 60f), RefreshMode(5, 1440, 3120, 59.9401f), RefreshMode(6, 1080, 2340, 59.94006f))
+        assertEquals("60 Hz and 59.94 Hz are different modes", 5, saved.find(renumbered)?.id)
+        assertNull(saved.find(listOf(RefreshMode(1, 1440, 3120, 60f))))
+        assertNull(PreferredMode(1440, 3120, 60f).find(emptyList()))
+        for (broken in listOf(null, "", "12", "1440x3120", "1440x3120xfast", "ax1x60.0", "1440x3120xNaN", "1x2x3x4")) assertNull(broken, PreferredMode.parse(broken))
+    }
+    @Test fun theLargestSizeTellsTheScreensOfAFoldableApart() {
+        assertEquals(2, listOf(RefreshMode(1, 1080, 2520, 60f), RefreshMode(2, 2184, 1968, 60f)).largest?.id)
+        assertNull(emptyList<RefreshMode>().largest)
+    }
     @Test fun invalidModesAndMissingDisplayDoNotInventRefreshRates() {
         val invalid = listOf(current.copy(hz=Float.NaN),current.copy(hz=Float.POSITIVE_INFINITY),current.copy(hz=0f))
         assertEquals(60f,RefreshPolicy.decide(current,invalid,true,false,false).hz!!,.001f)

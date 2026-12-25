@@ -1,0 +1,51 @@
+<!-- widget_light_top.xml for the edge on the side. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="@dimen/widget_light_width_7" android:gravity="left|fill_vertical">
+        <shape android:shape="rectangle">
+            <gradient android:type="linear" android:angle="270" android:centerX="0.20" android:startColor="@color/widget_light_glow"
+                android:centerColor="@color/widget_light_glow_far" android:endColor="@color/widget_light_none" />
+        </shape>
+    </item>
+    <item android:width="@dimen/widget_light_width_6" android:gravity="left|fill_vertical">
+        <shape android:shape="rectangle">
+            <gradient android:type="linear" android:angle="270" android:centerX="0.24" android:startColor="@color/widget_light_glow"
+                android:centerColor="@color/widget_light_glow_far" android:endColor="@color/widget_light_none" />
+        </shape>
+    </item>
+    <item android:width="@dimen/widget_light_width_5" android:gravity="left|fill_vertical">
+        <shape android:shape="rectangle">
+            <gradient android:type="linear" android:angle="270" android:centerX="0.28" android:startColor="@color/widget_light_glow"
+                android:centerColor="@color/widget_light_glow_far" android:endColor="@color/widget_light_none" />
+        </shape>
+    </item>
+    <item android:width="@dimen/widget_light_width_4" android:gravity="left|fill_vertical">
+        <shape android:shape="rectangle">
+            <gradient android:type="linear" android:angle="270" android:centerX="0.32" android:startColor="@color/widget_light_glow"
+                android:centerColor="@color/widget_light_glow_far" android:endColor="@color/widget_light_none" />
+        </shape>
+    </item>
+    <item android:width="@dimen/widget_light_width_3" android:gravity="left|fill_vertical">
+        <shape android:shape="rectangle">
+            <gradient android:type="linear" android:angle="270" android:centerX="0.36" android:startColor="@color/widget_light_glow"
+                android:centerColor="@color/widget_light_glow_far" android:endColor="@color/widget_light_none" />
+        </shape>
+    </item>
+    <item android:width="@dimen/widget_light_width_2" android:gravity="left|fill_vertical">
+        <shape android:shape="rectangle">
+            <gradient android:type="linear" android:angle="270" android:centerX="0.40" android:startColor="@color/widget_light_glow"
+                android:centerColor="@color/widget_light_glow_far" android:endColor="@color/widget_light_none" />
+        </shape>
+    </item>
+    <item android:width="@dimen/widget_light_width_1" android:gravity="left|fill_vertical">
+        <shape android:shape="rectangle">
+            <gradient android:type="linear" android:angle="270" android:centerX="0.44" android:startColor="@color/widget_light_glow"
+                android:centerColor="@color/widget_light_glow_far" android:endColor="@color/widget_light_none" />
+        </shape>
+    </item>
+    <item android:width="@dimen/widget_edge_width" android:gravity="left|fill_vertical">
+        <shape android:shape="rectangle">
+            <gradient android:type="linear" android:angle="270" android:centerX="0.32" android:startColor="@color/widget_light_line"
+                android:centerColor="@color/widget_light_line_far" android:endColor="@color/widget_light_none" />
+        </shape>
+    </item>
+</layer-list>

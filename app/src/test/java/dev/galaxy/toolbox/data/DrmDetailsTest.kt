@@ -16,6 +16,12 @@ class DrmDetailsTest {
         assertEquals("原始代碼 987", DrmDetails.hdcpLabel(987))
     }
 
+    @Test fun failedQueryIsNotTheSameAsAMissingScheme() {
+        val failed = DrmDetails.read { throw IllegalStateException("media server died") }.single()
+        assertNull(failed.value); assertEquals("讀取失敗", failed.shown)
+        assertEquals("系統未宣告支援", DrmDetails.read { false }.single().value)
+    }
+
     @Test fun pluginTextMustBeShortAndPrintable() {
         assertEquals("L1", DrmDetails.cleanText(" L1 "))
         assertNull(DrmDetails.cleanText("\u0000L1"))

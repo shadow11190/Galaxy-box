@@ -9,23 +9,11 @@ import java.util.concurrent.TimeUnit
 object HardwareCatalog {
     @Volatile private var names: DeviceNames? = null
     @Volatile private var variants: DeviceVariants? = null
-    @Volatile private var classifications: DeviceClassifications? = null
-    @Volatile private var processorPhoneUsage: ProcessorPhoneUsage? = null
-    @Volatile private var processorDeviceUsage: ProcessorDeviceUsage? = null
     @Volatile private var gpuSpecs: GpuSpecs? = null
     @Synchronized fun names(context: Context): DeviceNames = names ?: context.assets.open("android-device-names.tsv")
         .bufferedReader().use { DeviceNames.parse(it.lineSequence()) }.also { names = it }
     @Synchronized fun variants(context: Context): DeviceVariants = variants ?: context.assets.open("device-variants.tsv")
         .bufferedReader().use { DeviceVariants.parse(it.lineSequence()) }.also { variants = it }
-    @Synchronized fun classifications(context: Context): DeviceClassifications = classifications ?:
-        context.assets.open("device-classifications.tsv").bufferedReader()
-            .use { DeviceClassifications.parse(it.lineSequence()) }.also { classifications = it }
-    @Synchronized fun processorPhoneUsage(context: Context): ProcessorPhoneUsage = processorPhoneUsage ?:
-        context.assets.open("processor-phone-usage-2018plus.tsv").bufferedReader()
-            .use { ProcessorPhoneUsage.parse(it.lineSequence()) }.also { processorPhoneUsage = it }
-    @Synchronized fun processorDeviceUsage(context: Context): ProcessorDeviceUsage = processorDeviceUsage ?:
-        context.assets.open("processor-device-usage-2018plus.tsv").bufferedReader()
-            .use { ProcessorDeviceUsage.parse(it.lineSequence()) }.also { processorDeviceUsage = it }
     @Synchronized fun gpuSpecs(context: Context): GpuSpecs = gpuSpecs ?: context.assets.open("gpu-specs.tsv")
         .bufferedReader().use { GpuSpecs.parse(it.lineSequence()) }.also { gpuSpecs = it }
     private val firmwareMarketName by lazy { readProperty("ro.product.marketname") }

@@ -1,0 +1,14 @@
+<!-- The same as in res/xml, but not for the lock screen of Android 16, where anybody could read the names of the devices.
+     min sizes decide on launchers without target cells (Android 11 and older, some vendor launchers) and on narrower grids.
+     The small minResize values are needed: a launcher drops the target cells when they are larger than the target.
+     The largest size covers a wide unfolded phone; beyond it there would only be more empty glass. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp" android:minHeight="110dp"
+    android:minResizeWidth="40dp" android:minResizeHeight="40dp"
+    android:maxResizeWidth="1000dp" android:maxResizeHeight="600dp"
+    android:targetCellWidth="4" android:targetCellHeight="2" android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000" android:initialLayout="@layout/widget_loading"
+    android:previewImage="@drawable/widget_picture_resources"
+    android:configure="dev.galaxy.toolbox.widgets.WidgetConfigurationActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional" android:widgetCategory="home_screen|not_keyguard"
+    android:description="@string/widget_resources_description" />

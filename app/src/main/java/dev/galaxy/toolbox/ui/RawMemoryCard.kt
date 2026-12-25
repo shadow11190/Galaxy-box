@@ -6,19 +6,21 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import dev.galaxy.toolbox.data.Failures
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable internal fun RawMemoryCard() {
-    var open by remember { mutableStateOf(false) }
-    var seconds by remember { mutableIntStateOf(0) }
+    var open by rememberSaveable { mutableStateOf(false) }
+    var seconds by rememberSaveable { mutableIntStateOf(0) }
     var refresh by remember { mutableIntStateOf(0) }
     var text by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -28,7 +30,7 @@ import java.io.File
         if (open) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             do {
                 val result = withContext(Dispatchers.IO) { runCatching { File("/proc/meminfo").bufferedReader().use { reader -> val buffer = CharArray(32768); var count = 0; while (count < buffer.size) { val n = reader.read(buffer, count, buffer.size - count); if (n < 0) break; count += n }; String(buffer, 0, count) } } }
-                text = result.getOrNull(); error = result.exceptionOrNull()?.let { "無法取得（${it.javaClass.simpleName}）" }
+                text = result.getOrNull(); error = result.exceptionOrNull()?.let { Failures.reason(it).title }
                 at = java.time.LocalTime.now().withNano(0).toString()
                 if (seconds > 0) delay(seconds * 1000L)
             } while (seconds > 0)

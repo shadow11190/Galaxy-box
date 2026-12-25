@@ -1,0 +1,11 @@
+<!-- The filled part of a ring without its round ends. The image level is the length: 10000 would be the whole circle. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:bottom="-35dp">
+        <rotate android:fromDegrees="139" android:toDegrees="139" android:pivotX="50%" android:pivotY="50%">
+            <shape android:innerRadiusRatio="2.5" android:shape="ring" android:thicknessRatio="10" android:useLevel="true">
+                <solid android:color="@color/widget_paint" />
+                <size android:width="240dp" android:height="240dp" />
+            </shape>
+        </rotate>
+    </item>
+</layer-list>

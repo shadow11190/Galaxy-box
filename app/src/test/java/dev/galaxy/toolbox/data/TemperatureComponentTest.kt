@@ -100,7 +100,8 @@ class TemperatureComponentTest {
         assertEquals("0.00", ThermalHeadroomReading(0f, TemperatureReadStatus.OK, now).display(now))
         assertEquals("1.25", ThermalHeadroomReading(1.25f, TemperatureReadStatus.OK, now).display(now))
         assertEquals("已過期", ThermalHeadroomReading(.8f, TemperatureReadStatus.OK, now).display(now + 30001))
-        assertEquals("無可用資料", ThermalHeadroomReading(Float.NaN, TemperatureReadStatus.OK, now).display(now))
-        assertEquals("不支援", ThermalHeadroomReading(status = TemperatureReadStatus.UNSUPPORTED).display(now))
+        assertEquals("此裝置未提供", ThermalHeadroomReading(Float.NaN, TemperatureReadStatus.OK, now).display(now))
+        assertEquals("此裝置未提供", ThermalHeadroomReading(status = TemperatureReadStatus.UNSUPPORTED).display(now))
+        assertEquals("需要 Android 11 以上", ThermalHeadroomReading(status = TemperatureReadStatus.NEEDS_NEWER_ANDROID).display(now))
     }
 }

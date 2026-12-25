@@ -1,0 +1,19 @@
+<resources>
+    <string name="widget_overview_name">Galaxy Box · 大型</string>
+    <string name="widget_battery_name">Galaxy Box · 小型</string>
+    <string name="widget_resources_name">Galaxy Box · 中型</string>
+    <string name="widget_wide_name">Galaxy Box · 寬版</string>
+    <string name="widget_strip_name">Galaxy Box · 藍牙電量</string>
+    <string name="widget_overview_description">時鐘、日期、機型、記憶體、儲存空間、電量與電池溫度。允許權限後也顯示藍牙裝置電量。</string>
+    <string name="widget_battery_description">電量、電池溫度、記憶體與儲存空間，放大後自動顯示更多。</string>
+    <string name="widget_resources_description">電量圓環加上記憶體、儲存空間、CPU、流量與已開機時間。</string>
+    <string name="widget_wide_description">寬版資訊板，高度可在桌面調整。</string>
+    <string name="widget_strip_description">手機與已連線耳機、手錶的電量並排顯示。沒有資料時顯示 —。</string>
+    <string name="widget_refresh_description">重新取樣小工具資料</string>
+    <string name="widget_config_title">小工具設定</string>
+    <string name="widget_single_name">Galaxy Box · 迷你</string>
+    <string name="widget_loading">載入中…</string>
+    <string name="widget_single_description">只占一格的電量圓環與電池溫度，放大後自動顯示更多。</string>
+    <string name="widget_row_description">一列看完電量、溫度、記憶體、儲存空間、CPU 與已開機時間。</string>
+    <string name="widget_row_name">Galaxy Box · 橫條</string>
+</resources>

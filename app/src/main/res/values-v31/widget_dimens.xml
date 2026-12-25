@@ -1,0 +1,4 @@
+<resources>
+    <!-- What the system asks for. Home screens of other makers may still cut with a radius of their own, so nothing may depend on the two being the same. -->
+    <dimen name="widget_corner_radius">@android:dimen/system_app_widget_background_radius</dimen>
+</resources>

@@ -1,0 +1,8 @@
+<!-- The place of the refresh button in a grid, with the sample time beside it. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_row"
+    android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content">
+    <TextView android:id="@+id/widget_updated" style="@style/WidgetText.OnDark.Faint" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" android:layout_gravity="top|end" />
+    <TextView android:id="@+id/widget_updated_time" style="@style/WidgetText.OnDark.Faint" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" android:layout_gravity="top|end" android:importantForAccessibility="no" android:visibility="gone" />
+</FrameLayout>
