@@ -42,10 +42,11 @@ class DiagnosticsUiTest {
             CompositionLocalProvider(LocalDensity provides Density(density.density, scale)) { GalaxyBoxTheme(dark) { content() } }
         }
     }
-    @Test fun batteryUnknownRowsAreRemovedButSourceReportedZeroRemains() {
+    @Test fun batteryUnknownRowsAreRemovedButTheCycleCountStays() {
         show { AppScrollContent(PaddingValues()) { batteryInformation(listOf(Reading("SOH", null, "API"), Reading("設計容量", null, "API"), BatteryPresentation.cycleCount(0, 36))) } }
         rule.onNodeWithText("SOH").assertDoesNotExist(); rule.onNodeWithText("設計容量").assertDoesNotExist()
-        rule.onNodeWithText("系統回報 0").assertIsDisplayed()
+        rule.onNodeWithText("循環次數").assertIsDisplayed()
+        rule.onNodeWithText("此裝置未提供").assertIsDisplayed()
     }
     @Test fun lastButtonClearsNavigationWhileBackdropExtendsBehindIt() {
         var clicks = 0
@@ -162,5 +163,13 @@ class DiagnosticsUiTest {
         rule.onNodeWithText("讀取電池健康資料").performClick()
         rule.onNodeWithText("取消讀取").assertIsDisplayed().performClick()
         rule.runOnIdle { assertEquals(1, reads); assertEquals(1, cancels) }
+    }
+    @Test fun aReportThatDidNotComeIsNotCalledMissing() {
+        var whole by mutableStateOf(false)
+        show { ShizukuDiagnosticsCard(ProbeKind.BATTERY, ShizukuAvailability(ShizukuConnection.READY), false,
+            PrivilegedSnapshot(ProbeKind.BATTERY, 5000, emptyList(), emptyList(), reportRead = whole), null, {}, {}, {}, {}) }
+        rule.onNodeWithText("讀取失敗").assertIsDisplayed(); rule.onNodeWithText("此裝置未提供").assertDoesNotExist()
+        rule.runOnIdle { whole = true }
+        rule.onNodeWithText("此裝置未提供").assertIsDisplayed(); rule.onNodeWithText("讀取失敗").assertDoesNotExist()
     }
 }

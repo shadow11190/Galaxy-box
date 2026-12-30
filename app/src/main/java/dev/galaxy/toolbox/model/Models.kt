@@ -1,10 +1,14 @@
 package dev.galaxy.toolbox.model
 
-/** [status] says why [value] is missing; [neededAndroid] is the Android version (not the API level) that first offers it. */
+/**
+ * [status] says why [value] is missing; [neededAndroid] is the Android version (not the API level) that first offers it.
+ * [readAtMs] is only there for a value that is older than the sample it is shown with.
+ */
 data class Reading(val label: String, val value: String?, val source: String, val detail: String = "",
     val category: HardwareCategory? = null, val group: String? = null,
     val status: TemperatureReadStatus? = null, val neededAndroid: Int? = null,
-    val reliability: ReadingReliability = ReadingReliability.of(label, source, group)) {
+    val reliability: ReadingReliability = ReadingReliability.of(label, source, group),
+    val readAtMs: Long? = null) {
     val missing: Boolean get() = value.isNullOrBlank()
     /** The value, or the reason why there is none. */
     val shown: String get() = if (missing) MissingValue.reason(status, neededAndroid) else value.orEmpty()
@@ -53,8 +57,10 @@ data class CpuCoreSample(val index: Int, val currentKHz: Long?, val maximumKHz: 
 enum class ImportedFieldStatus(val title: String) {
     FOUND("已讀取"), MISSING("未找到欄位"), UNSUPPORTED("來源未提供"), INVALID("無有效數值"), CONFLICT("數值衝突")
 }
+/** [values] has more than one number only for a counter that the phone lists several times; [value] is empty then. */
 data class Evidence(val key: String, val value: Int?, val lines: List<String>, val note: String,
-    val status: ImportedFieldStatus = if (value == null) ImportedFieldStatus.MISSING else ImportedFieldStatus.FOUND)
+    val status: ImportedFieldStatus = if (value == null) ImportedFieldStatus.MISSING else ImportedFieldStatus.FOUND,
+    val values: List<Int> = listOfNotNull(value))
 data class ReportDiagnostics(val batterySections: Int = 0,
     val skippedLongLines: Int = 0, val outsideSectionFields: Int = 0, val omittedEvidenceLines: Int = 0)
 data class ParsedBatteryReport(val fields: List<Evidence>, val diagnostics: ReportDiagnostics)

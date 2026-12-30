@@ -96,6 +96,9 @@ abstract class AppWindows {
     /** Miuix draws its corners with a shader that the test environment cannot compile; below Android 13 it draws the same shapes without. */
     @After fun restoreVersion() = ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", RuntimeEnvironment.getApiLevel())
 
+    /** The store of the look lives as long as the process: without this the next test would start in the style of the last one. */
+    @After fun restoreStyle() = runBlocking { AppearanceRepository(app).setStyle(AppStyle.LIQUID_GLASS) }
+
     internal fun prepare(case: WindowCase) {
         if (case.style == AppStyle.MIUIX) ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", 32)
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions("${app.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")

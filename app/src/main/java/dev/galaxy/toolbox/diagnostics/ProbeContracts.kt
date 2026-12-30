@@ -1,9 +1,10 @@
 package dev.galaxy.toolbox.diagnostics
 
 import dev.galaxy.toolbox.data.BatteryVendor
+import dev.galaxy.toolbox.model.CycleOrigin
 
 enum class ProbeKind { BATTERY, GPU }
-enum class ProbeValue { TYPE, CHARGE_UAH, ENERGY_UWH, CYCLES, STATE_OF_HEALTH, SAMSUNG_ASOC, SAMSUNG_RAW, XIAOMI_RAW, GPU_HZ, GPU_BUSY }
+enum class ProbeValue { TYPE, CHARGE_UAH, ENERGY_UWH, CYCLES, STATE_OF_HEALTH, SAMSUNG_ASOC, SAMSUNG_CYCLES, XIAOMI_RAW, GPU_HZ, GPU_BUSY }
 data class ProbeFile(val path: String, val label: String, val value: ProbeValue)
 
 /** No path or command is supplied by the caller. These are the complete read-only contracts. */
@@ -18,9 +19,9 @@ object ProbeContracts {
             ProbeFile("$base/energy_full", "驅動回報滿充能量", ProbeValue.ENERGY_UWH),
             ProbeFile("$base/cycle_count", "循環次數", ProbeValue.CYCLES),
             ProbeFile("$base/state_of_health", "驅動回報健康狀態", ProbeValue.STATE_OF_HEALTH))
-    }
+    } + ProbeFile(CycleOrigin.OPLUS_DRIVER.place, "循環次數", ProbeValue.CYCLES)
     private val samsungBatteryFiles = listOf(ProbeFile("/sys/class/power_supply/battery/batt_asoc", "Samsung ASOC 原始值", ProbeValue.SAMSUNG_ASOC),
-        ProbeFile("/sys/class/power_supply/battery/battery_cycle", "Samsung 循環欄位原始值", ProbeValue.SAMSUNG_RAW))
+        ProbeFile(CycleOrigin.SAMSUNG_DRIVER.place, "Samsung 驅動循環次數", ProbeValue.SAMSUNG_CYCLES))
     private val xiaomiBatteryFiles = listOf(ProbeFile("/sys/class/power_supply/battery/battery_cycle", "小米系循環欄位原始值", ProbeValue.XIAOMI_RAW))
     val batteryFiles = standardBatteryFiles + samsungBatteryFiles + xiaomiBatteryFiles
     fun batteryFilesFor(vendor: BatteryVendor): List<ProbeFile> = standardBatteryFiles + when (vendor) {

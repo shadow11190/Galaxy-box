@@ -42,7 +42,7 @@ class BatteryPageTest {
         Locale.setDefault(Locale.US)
         app.getSharedPreferences("display", 0).edit().putString("language", "zh-TW").commit()
         // Glass needs a graphics processor.
-        runBlocking { AppearanceRepository(app).setGlassEnabled(false) }
+        runBlocking { AppearanceRepository(app).apply { setStyle(AppStyle.LIQUID_GLASS); setGlassEnabled(false) } }
         shadowOf(app).grantPermissions("${app.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
         shadowOf(app.getSystemService(BatteryManager::class.java)).setIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW, -1_234_567)
         app.sendStickyBroadcast(Intent(Intent.ACTION_BATTERY_CHANGED).putExtra(BatteryManager.EXTRA_LEVEL, 62)

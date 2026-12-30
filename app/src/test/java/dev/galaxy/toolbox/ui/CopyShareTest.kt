@@ -146,7 +146,9 @@ class CopyShareTest {
         val full = Reading("CPU 溫度", null, "a", "b", HardwareCategory.THERMAL, "g", TemperatureReadStatus.UNSUPPORTED, 31, ReadingReliability.ESTIMATE)
         fun save(reading: Reading?) = with(ReadingSaver) { SaverScope { true }.save(reading) }
         assertNull(save(null))
-        for (reading in listOf(voltage, missing, full)) assertEquals(reading, ReadingSaver.restore(save(reading)!!))
+        for (reading in listOf(voltage, missing, full, voltage.copy(readAtMs = 1_798_600_000_000L))) assertEquals(reading, ReadingSaver.restore(save(reading)!!))
+        @Suppress("UNCHECKED_CAST")
+        assertEquals("kept by the version before", voltage, ReadingSaver.restore((save(voltage) as List<Any?>).dropLast(1)))
         val tester = StateRestorationTester(rule)
         var seen: Reading? = null
         var choose: (Reading) -> Unit = {}

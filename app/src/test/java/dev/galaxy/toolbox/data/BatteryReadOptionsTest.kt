@@ -99,7 +99,7 @@ class BatteryReadOptionsTest {
         assertTrue(oppo.any { it.value == ProbeValue.STATE_OF_HEALTH })
     }
 
-    @Test fun vendorSpecificRawCyclesRemainRawAndSmallCapacityIsRejected() {
+    @Test fun xiaomiRawCyclesRemainRawAndSmallCapacityIsRejected() {
         fun payload(manufacturer: String, values: Map<String, String>): String {
             val files = JSONArray()
             values.forEach { (path, raw) -> files.put(JSONObject().put("path", path).put("raw", raw).put("status", "OK")) }

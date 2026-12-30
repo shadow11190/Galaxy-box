@@ -51,7 +51,10 @@ internal object DeviceDiagnosticReport {
             appendLine("${AppText.translate("裝置摘要", language)} · Galaxy Box $appVersion")
             reportable(state.hardware).filterNot { it.missing }.forEach { appendLine(readingText(it, language, unit)) }
             snapshot.sampledAtMillis?.let { appendLine(AppText.translate("讀取時間 ${readingTime(it, language)}", language)) }
-            live.filterNot { it.missing }.forEach { appendLine(readingText(it, language, unit)) }
+            live.filterNot { it.missing }.forEach { row ->
+                val time = row.readAtMs?.let { " · " + AppText.translate("讀取時間 ${readingTime(it, language)}", language) }.orEmpty()
+                appendLine(readingText(row, language, unit) + time)
+            }
         }.trimEnd()
     }
 
@@ -136,14 +139,14 @@ internal object DeviceDiagnosticReport {
     /** The reason for a missing value has the same name here as in the temperature export. */
     private fun status(value: Any?, reason: TemperatureReadStatus?) = if (value != null) "available" else reason?.name ?: "unknown"
 
-    private fun Reading.toJson(readAtMs: Long?) = JSONObject().apply {
+    private fun Reading.toJson(sampledAtMs: Long?) = JSONObject().apply {
         put("label", label)
         put("value", value.json())
         put("status", status(value, status))
         put("reliability", reliability.name)
         put("source", source)
         put("detail", detail)
-        put("readAtMs", readAtMs.json())
+        put("readAtMs", (readAtMs ?: sampledAtMs).json())
     }
 
     private fun TemperatureReading?.toJson(nowMs: Long): Any =

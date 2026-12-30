@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.content.edit
 import kotlinx.coroutines.Dispatchers
@@ -176,6 +177,12 @@ fun ToolboxApp(model: ToolboxViewModel, modifier: Modifier = Modifier, requested
         model.setTemperatureVisible(temperatureVisible)
         onDispose { model.setTemperatureVisible(false) }
     }
+    // Whoever has allowed the reads through ADB does not have to ask for the cycle count every time.
+    val batteryInFront = page == 2 && screenTool == null && testQueue.isEmpty() && state.snapshot.sampledAtMillis != null
+    LifecycleResumeEffect(batteryInFront, state.shizuku.connection, state.privilegedBusy) {
+        if (batteryInFront && !state.privilegedBusy) model.readCyclesIfDue()
+        onPauseOrDispose {}
+    }
     GalaxyBoxTheme(dark, visualStyle, themeMode) {
       val displayedPages = remember(language) { Pages.map { AppText.translate(it, language) } }
       val barAppearance = rememberGlassAppearance(SampleArea.BAR)
@@ -231,14 +238,18 @@ fun ToolboxApp(model: ToolboxViewModel, modifier: Modifier = Modifier, requested
                         }
                     }
                     2 -> {
-                        batteryInformation(state.snapshot.battery) { sourceReading = it }
+                        val batteryError = state.privilegedError.takeIf { state.privilegedKind == ProbeKind.BATTERY }
+                        batteryInformation(state.snapshot.battery, { reading ->
+                            BatteryCycleCard(reading, state.shizuku, state.privilegedBusy, state.privilegedBattery?.let { it.cycles == null && it.reportRead } == true, batteryError,
+                                { model.requestPrivileged(ProbeKind.BATTERY) }, model::cancelPrivileged, model::refreshShizuku, { sourceReading = it })
+                        }) { sourceReading = it }
                         item(key = "battery-power", contentType = "power-card") { ChargingPowerCard(state.snapshot.chargingPower, state.temperatureNowMs, state.snapshot.battery.firstOrNull { it.label == "充放電狀態" }?.value, state.monitorError != null) }
                         item(key = "battery-charging-test", contentType = "power-card") {
                             ChargingTestCard(state.chargingTest, model::startChargingTest, model::stopChargingTest, model::deleteChargingTest)
                         }
                         item(key = "battery-notification", contentType = "settings-card") { ChargingNotificationCard() }
                         item(key = "battery-shizuku", contentType = "source-card") { ShizukuDiagnosticsCard(ProbeKind.BATTERY, state.shizuku, state.privilegedBusy,
-                            state.privilegedBattery, state.privilegedError.takeIf { state.privilegedKind == ProbeKind.BATTERY },
+                            state.privilegedBattery, batteryError,
                             { model.requestPrivileged(ProbeKind.BATTERY) }, model::cancelPrivileged, model::refreshShizuku, { sourceReading = it }) }
                         // These switches change the values above, so they come after everything that shows them.
                         item(key = "battery-options", contentType = "settings-card") { BatteryReadOptionsCard(state.snapshot.chargingPower) }
@@ -375,13 +386,15 @@ fun ToolboxApp(model: ToolboxViewModel, modifier: Modifier = Modifier, requested
 }
 /** With [onOpen] a tap shows the details and a long press copies. */
 @Composable internal fun ReadingCard(reading: Reading, onOpen: ((Reading) -> Unit)? = null) {
-    InfoCard(reading.label) {
-        Column(if (onOpen == null) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().readingActions(reading, onOpen),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ReadingValue(reading, GalaxyTypography.titleLarge, GalaxyPalette.onSurface)
-            if (reading.detail.isNotEmpty()) GalaxyText(reading.detail, style = GalaxyTypography.bodySmall, color = Muted)
-            GalaxyText("來源：${reading.source}", style = GalaxyTypography.bodySmall, color = Muted)
-        }
+    InfoCard(reading.label) { ReadingBody(reading, onOpen) }
+}
+
+@Composable internal fun ReadingBody(reading: Reading, onOpen: ((Reading) -> Unit)?) {
+    Column(if (onOpen == null) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().readingActions(reading, onOpen),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ReadingValue(reading, GalaxyTypography.titleLarge, GalaxyPalette.onSurface)
+        if (reading.detail.isNotEmpty()) GalaxyText(reading.detail, style = GalaxyTypography.bodySmall, color = Muted)
+        GalaxyText("來源：${reading.source}", style = GalaxyTypography.bodySmall, color = Muted)
     }
 }
 

@@ -182,6 +182,8 @@ class MonitorServicesTest {
         val panel = panels(service).single()
         assertEquals("16 dp from the side", 32, panel.place.x)
         assertEquals("72 dp from the top", 144f, panel.place.y.toFloat(), 4f)
+        // With the first reading the panel grows, and at the lower edge it makes room for that.
+        waitOnMainThread("first reading") { panel.findViewById<TextView>(R.id.monitor_text).text.toString() != "讀取中…" }
         panel.drag(5_000, 5_000)
         val unfolded = Size(panel.place.x, panel.place.y)
         val screen = service.resources.displayMetrics

@@ -25,7 +25,10 @@ class AppStartTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val stored get() = context.getSharedPreferences("display", 0)
 
-    @After fun forget() { stored.edit().clear().commit() }
+    @After fun forget() {
+        runBlocking { AppearanceRepository(context).setStyle(AppStyle.LIQUID_GLASS) }
+        stored.edit().clear().commit()
+    }
 
     /** The system draws the starting window with this theme. */
     private fun assertBrightness(style: Int, dark: Boolean) {

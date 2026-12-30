@@ -7,6 +7,7 @@ import dev.galaxy.toolbox.R
 import dev.galaxy.toolbox.widgets.WidgetSettings
 import dev.galaxy.toolbox.widgets.WidgetSettingsStore
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -48,6 +49,8 @@ class BackupRulesTest {
         val delegate = Class.forName("dev.galaxy.toolbox.ui.AppearanceRepositoryKt").getDeclaredField("appearanceDataStore\$delegate").apply { isAccessible = true }.get(null)!!
         delegate.javaClass.getDeclaredField("INSTANCE").apply { isAccessible = true }.set(delegate, null)
     }
+
+    @After fun restoreStyle() = runBlocking { AppearanceRepository(context).setStyle(AppStyle.LIQUID_GLASS) }
 
     @Test fun `the rules name the files that the app really writes`() = runBlocking {
         forgetTheStoreOfOtherTests()

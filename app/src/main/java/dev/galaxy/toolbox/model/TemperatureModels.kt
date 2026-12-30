@@ -10,7 +10,7 @@ enum class TemperatureUnit(val title: String, val divisor: Double?) { DECI_C("0.
 enum class TemperatureReadStatus(val title: String) {
     OK("讀取成功"), PERMISSION_DENIED(MissingValue.NOT_PERMITTED), NO_DATA("暫無讀值"), UNPARSABLE("格式無法解析"), NOT_FOUND(MissingValue.NOT_OFFERED),
     UNAVAILABLE(MissingValue.FAILED), UNSUPPORTED(MissingValue.NOT_OFFERED), STALE("已過期"), DISABLED("來源停用"), FAULT("來源回報故障"),
-    UNIT_UNCONFIRMED("單位未確認"), NEEDS_NEWER_ANDROID("需要較新的 Android"), NOT_LISTED(MissingValue.NOT_LISTED)
+    UNIT_UNCONFIRMED("單位未確認"), NEEDS_NEWER_ANDROID("需要較新的 Android"), NEEDS_ADB("需要用 ADB 讀取"), NOT_LISTED(MissingValue.NOT_LISTED)
 }
 
 data class TemperatureClassification(

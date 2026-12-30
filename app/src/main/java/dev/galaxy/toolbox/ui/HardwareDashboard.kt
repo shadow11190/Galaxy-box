@@ -343,11 +343,12 @@ private data class Metric(val label: String, val value: String?, val missing: St
 /** An opened detail sheet stays open when the window is turned or unfolded. An empty list is not saved at all. */
 internal val ReadingSaver = listSaver<Reading?, Any?>(
     save = { r -> if (r == null) emptyList() else listOf(r.label, r.value, r.source, r.detail, r.category?.name, r.group,
-        r.status?.name, r.neededAndroid, r.reliability.name) },
+        r.status?.name, r.neededAndroid, r.reliability.name, r.readAtMs) },
     restore = { saved ->
         Reading(saved[0] as String, saved[1] as String?, saved[2] as String, saved[3] as String,
             (saved[4] as String?)?.let(HardwareCategory::valueOf), saved[5] as String?,
-            (saved[6] as String?)?.let(TemperatureReadStatus::valueOf), saved[7] as Int?, ReadingReliability.valueOf(saved[8] as String))
+            (saved[6] as String?)?.let(TemperatureReadStatus::valueOf), saved[7] as Int?, ReadingReliability.valueOf(saved[8] as String),
+            saved.getOrNull(9) as Long?)
     },
 )
 

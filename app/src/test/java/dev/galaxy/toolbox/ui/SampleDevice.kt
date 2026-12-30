@@ -42,9 +42,9 @@ internal object SampleDevice {
     )
 
     private fun battery() = listOf(
-        Reading("電量", "76%", "Test"), Reading("充放電狀態", "充電中", "Test"), Reading("電源來源", "AC", "Test"),
+        Reading("電量", "76%", "Test"), BatteryPresentation.cycleCount(128, 34), Reading("充放電狀態", "充電中", "Test"), Reading("電源來源", "AC", "Test"),
         Reading("電池溫度", "33.4 °C", "Test"), Reading("電壓", "4236 mV", "Test"), Reading("瞬時電流", "3124.0 mA", "Test"),
-        Reading("剩餘電荷", "3342.0 mAh", "Test"), BatteryPresentation.cycleCount(128, 34),
+        Reading("剩餘電荷", "3342.0 mAh", "Test"),
         Reading("電池狀態", "良好（系統狀態）", "Test", "良好不代表容量健康度為 100%"),
     )
 

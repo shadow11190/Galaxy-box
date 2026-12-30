@@ -76,7 +76,7 @@ class CardGlassTest {
                 val preset = media?.let { BackgroundPreset("a", "a", "a.png", "png", fill = BackgroundFill.STRETCH, aspect = BackgroundAspect.FREE, overlay = 0f, luminance = it.luminance) }
                 val cards = if (on) rememberCardGlass(preset, media) else null
                 glass = cards
-                remember(dark) { atChange = cards?.picture }
+                remember(dark) { cards?.picture.also { atChange = it } }
                 val metric = GalaxyPalette.telemetry
                 if (controls) GalaxyOutlinedButton({}) { outside = LocalContentColor.current to MaterialTheme.colorScheme.onSurfaceVariant }
                 Box(Modifier.fillMaxSize().cardGlassArea(cards)) {

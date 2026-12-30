@@ -6,6 +6,7 @@ import android.os.Process
 import android.os.Build
 import dev.galaxy.toolbox.data.BatteryVendor
 import dev.galaxy.toolbox.data.AndroidTemperatureFiles
+import dev.galaxy.toolbox.data.BugreportParser
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -43,21 +44,11 @@ class DiagnosticUserService(context: Context) : IReadOnlyDiagnostics.Stub() {
         return try {
             val process = ProcessBuilder(ProbeContracts.batteryCommand).redirectErrorStream(true).start()
             active = process
-            val text = worker.submit<String> {
-                process.inputStream.bufferedReader().use { input ->
-                    val out = StringBuilder(); val buffer = CharArray(2048)
-                    while (true) {
-                        val n = input.read(buffer); if (n < 0) break
-                        check(out.length + n <= 48 * 1024) { "OUTPUT_LIMIT" }
-                        out.append(buffer, 0, n)
-                    }
-                    out.toString()
-                }
-            }
+            val text = worker.submit<String> { BugreportParser.usableLines(process.inputStream, 48 * 1024) }
             if (!process.waitFor(7, TimeUnit.SECONDS)) { process.destroyForcibly(); JSONObject().put("status", "TIMEOUT") }
             else if (process.exitValue() != 0) JSONObject().put("status", "COMMAND_FAILED（exit=${process.exitValue()}）")
             else JSONObject().put("status", "OK").put("text", text.get(1, TimeUnit.SECONDS))
-        } catch (_: Exception) { JSONObject().put("status", "UNAVAILABLE_OR_OUTPUT_LIMIT") }
+        } catch (_: Exception) { JSONObject().put("status", "UNAVAILABLE") }
         finally { active?.destroyForcibly(); active = null; worker.shutdownNow() }
     }
 }

@@ -26,18 +26,18 @@ class ReadOnlyDiagnosticsTest {
             .put("dump", JSONObject().put("status", "OK").put("text", dump))
     }
     private val battery = "/sys/class/power_supply/battery"
-    @Test fun batteryDataUsesContractUnitsAndDoesNotInferHealthOrCycles() {
+    @Test fun batteryDataUsesContractUnitsAndDoesNotInferHealth() {
         val data = payload(values = mapOf("$battery/type" to "Battery", "$battery/charge_full_design" to "5000000",
             "$battery/charge_full" to "4850000", "$battery/energy_full_design" to "19000000",
-            "$battery/batt_asoc" to "97", "$battery/battery_cycle" to "12345", "$battery/cycle_count" to "0"))
+            "$battery/batt_asoc" to "97", "$battery/battery_cycle" to "312", "$battery/cycle_count" to "0"))
         val result = PrivilegedSnapshotParser.parse(data.toString(), ProbeKind.BATTERY)
-        assertEquals(7, result.fields.size)
+        assertEquals(8, result.fields.size)
         assertEquals("5000 mAh", result.fields.first { it.label.startsWith("設計電荷") }.value)
         assertEquals("4850 mAh", result.fields.first { it.label.startsWith("驅動回報滿充容量") }.value)
         assertEquals("19000 mWh", result.fields.first { it.label.startsWith("設計能量") }.value)
-        assertEquals("12345", result.fields.first { it.label.startsWith("Samsung 循環欄位") }.value)
-        assertTrue(result.fields.first { it.label.startsWith("Samsung 循環欄位") }.detail.contains("不除以 100"))
-        assertEquals("未提供（原始 0）", result.fields.first { it.label.startsWith("循環次數") }.value)
+        assertEquals("312 次（來源回報）", result.fields.first { it.label.startsWith("Samsung 驅動循環次數") }.value)
+        assertEquals("the answer comes first", "循環次數" to "312 次", result.fields[0].let { it.label to it.value })
+        assertEquals("未提供（原始 0）", result.fields.first { it.label == "循環次數 · battery" }.value)
         assertEquals("97.0%", result.fields.single { it.label.startsWith("容量比估計") }.value)
         assertFalse(result.fields.any { it.label.contains("SOH") })
     }
@@ -58,7 +58,7 @@ class ReadOnlyDiagnosticsTest {
         val data = payload(values = mapOf("$battery/type" to "Battery", "$battery/cycle_count" to "12"),
             dump = "Current Battery Service state:\ncycle count: 0\nmSavedBatteryAsoc: [96]\nmSavedBatteryUsage: [12345]")
         val result = PrivilegedSnapshotParser.parse(data.toString(), ProbeKind.BATTERY)
-        val cycles = result.fields.filter { it.label.startsWith("循環次數") }
+        val cycles = result.fields.filter { it.label.startsWith("循環次數 · ") }
         assertEquals(2, cycles.size)
         assertTrue(cycles.any { it.value == "12 次（來源回報）" }); assertTrue(cycles.any { it.value == "0" })
         assertTrue(result.fields.any { it.label == "Samsung ASOC · 系統報告" && it.value == "96" })
@@ -106,25 +106,26 @@ class ReadOnlyDiagnosticsTest {
     }
     @Test fun supportedOperationsCannotSetBatteryOrRunCallerProvidedCommands() {
         assertEquals(listOf("/system/bin/dumpsys", "-t", "5", "battery"), ProbeContracts.batteryCommand)
-        assertTrue(ProbeContracts.batteryFiles.all { it.path.startsWith("/sys/class/power_supply/") })
+        assertTrue(ProbeContracts.batteryFiles.all { it.path.startsWith("/sys/class/power_supply/") || it.path == "/sys/class/oplus_chg/battery/battery_cc" })
         assertTrue(ProbeContracts.gpuFiles.all { it.path.startsWith("/sys/class/kgsl/kgsl-3d0/") })
         assertFalse(ProbeContracts.batteryFiles.any { it.path.endsWith("batt_full_capacity") })
     }
-    @Test fun unavailableRowsDisappearButZeroIsStillVisible() {
+    @Test fun unavailableRowsDisappearButTheCycleCountStays() {
         val readings = listOf(Reading("SOH", null, "API"), Reading("empty", " ", "API"), BatteryPresentation.cycleCount(0, 36))
         val visible = BatteryPresentation.visible(readings)
-        assertEquals(1, visible.size); assertEquals("系統回報 0", visible.single().value)
+        assertEquals("循環次數", visible.single().label)
+        assertNull("zero is how Android says that there is no count", visible.single().value)
         assertNull(BatteryPresentation.cycleCount(-1, 36).value)
     }
     @Test fun missingCycleCountStaysOnThePageAndSaysWhy() {
         val old = BatteryPresentation.cycleCount(null, 33)
         assertEquals(listOf(old), BatteryPresentation.visible(listOf(old)))
         assertEquals("需要 Android 14 以上", old.shown)
-        // The same phone could never answer, so a number that turns up there is not used either.
-        assertEquals("需要 Android 14 以上", BatteryPresentation.cycleCount(7, 33).shown)
+        // Android itself has it since version 14, but a phone maker may have sent it before.
+        assertEquals("7 次", BatteryPresentation.cycleCount(7, 33).shown)
         val silent = BatteryPresentation.cycleCount(null, 36)
         assertEquals("此裝置未提供", silent.shown)
-        assertTrue(silent.detail.contains("無線 ADB"))
+        assertTrue(silent.detail.contains("用 ADB"))
         assertEquals("312 次", BatteryPresentation.cycleCount(312, 36).shown)
     }
     @Test fun firmwareLinkUsesOnlyValidatedLocalModelWithoutCscOrInput() {

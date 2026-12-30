@@ -9,8 +9,8 @@ android {
         applicationId = "dev.galaxy.toolbox"
         minSdk = 26
         targetSdk = 36
-        versionCode = 22
-        versionName = "0.7.7"
+        versionCode = 23
+        versionName = "0.7.8"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true; aidl = true }
@@ -32,6 +32,8 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+            // One process runs every test and keeps several versions of Android loaded. The default of 512 MB is not enough for that.
+            it.maxHeapSize = "2g"
         }
     }
     compileOptions {

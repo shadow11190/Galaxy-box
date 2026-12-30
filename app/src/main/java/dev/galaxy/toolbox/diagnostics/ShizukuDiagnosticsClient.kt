@@ -36,7 +36,7 @@ class ShizukuDiagnosticsClient(context: Context, private val permissionResult: (
     val availability = mutable.asStateFlow()
     private val main = Handler(Looper.getMainLooper())
     private val args = Shizuku.UserServiceArgs(ComponentName(context, DiagnosticUserService::class.java))
-        .tag("readonly-diagnostics").processNameSuffix("readonly_diagnostics").daemon(false).version(13)
+        .tag("readonly-diagnostics").processNameSuffix("readonly_diagnostics").daemon(false).version(14)
     private var active: ServiceConnection? = null
     private val received = Shizuku.OnBinderReceivedListener { refresh() }
     private val dead = Shizuku.OnBinderDeadListener { disconnect(); mutable.value = ShizukuAvailability() }
@@ -109,6 +109,8 @@ class ShizukuDiagnosticsClient(context: Context, private val permissionResult: (
         val connection = active ?: return
         active = null
         runCatching { Shizuku.unbindUserService(args, connection, true) }
+        // That ends the process, but the library keeps the connection until the process is gone, and would then end a read that has started meanwhile.
+        runCatching { Shizuku.unbindUserService(args, connection, false) }
     }
     override fun close() {
         disconnect(); Shizuku.removeBinderReceivedListener(received); Shizuku.removeBinderDeadListener(dead)

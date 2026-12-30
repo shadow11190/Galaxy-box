@@ -1,7 +1,10 @@
 package dev.galaxy.toolbox.ui
 
 import dev.galaxy.toolbox.ToolboxState
+import dev.galaxy.toolbox.model.BatteryCycles
+import dev.galaxy.toolbox.model.BatteryPresentation
 import dev.galaxy.toolbox.model.ByteUsage
+import dev.galaxy.toolbox.model.CycleOrigin
 import dev.galaxy.toolbox.model.HardwareCategory
 import dev.galaxy.toolbox.model.Reading
 import dev.galaxy.toolbox.model.Snapshot
@@ -105,6 +108,21 @@ class DeviceDiagnosticReportTest {
         assertTrue(english, "Battery temperature: 94.1 °F" in english && "Memory used: 75%" in english)
         assertFalse(english, Regex("[\\u4e00-\\u9fff]").containsMatchIn(english))
         for (text in listOf(chinese.joinToString("\n"), english)) assertFalse(text, "private" in text)
+    }
+
+    @Test
+    fun aKeptCycleCountGoesWithItsOwnTime() {
+        AppText.install(org.robolectric.RuntimeEnvironment.getApplication())
+        val cycles = BatteryPresentation.cycleCount(0, 36, true, null, BatteryCycles.of(CycleOrigin.SAMSUNG_USAGE, listOf(41548), 400L, "Shizuku · ADB UID 2000"))
+        val state = ToolboxState(snapshot = Snapshot(battery = listOf(Reading("電量", "50%", "x"), cycles), sampledAtMillis = 1000L))
+        val rows = JSONObject(DeviceDiagnosticReport.render(state, build, "0.7.7", 1500L)).getJSONObject("monitor").getJSONArray("battery")
+        assertEquals(1000L, rows.getJSONObject(0).getLong("readAtMs"))
+        assertEquals(400L, rows.getJSONObject(1).getLong("readAtMs"))
+        val lines = DeviceDiagnosticReport.summary(state, "0.7.7", AppLanguage.ZH_TW, TemperatureDisplayUnit.CELSIUS, 1500L).lines()
+        assertTrue("$lines", lines.any { it.startsWith("循環次數：415 次 · 讀取時間 ") } && "電量：50%" in lines)
+        val english = DeviceDiagnosticReport.summary(state, "0.7.7", AppLanguage.EN, TemperatureDisplayUnit.CELSIUS, 1500L)
+        assertTrue(english, " · Read at " in english)
+        assertFalse(english, Regex("[\\u4e00-\\u9fff]").containsMatchIn(english))
     }
 
     @Test

@@ -26,6 +26,16 @@ class HardwareRepository(private val context: Context) {
     private val power = context.getSystemService(PowerManager::class.java)
     private val temperatureFiles = AndroidTemperatureFiles()
     private val gpuMonitor = GpuMonitor(temperatureFiles)
+    private val cycleStore = BatteryCycleStore(context)
+    private val cycleFiles = CycleFiles(temperatureFiles, SystemClock::elapsedRealtime)
+    private val samsung = BatteryVendor.of(Build.MANUFACTURER, Build.BRAND) == BatteryVendor.SAMSUNG
+    private fun cycleCount(direct: Int?, file: BatteryCycles?, adb: BatteryCycles?): Reading =
+        BatteryPresentation.cycleCount(direct, Build.VERSION.SDK_INT, samsung, file, adb) { readingTime(it, AppDisplayPreferences.language(context)) }
+    /** Keeps what was read through ADB and returns the row for it. */
+    fun keepCycles(cycles: BatteryCycles): Reading { cycleStore.write(cycles); return cycleCount(null, null, cycles) }
+    /** The last count and the last attempt; an attempt can end without a count. */
+    fun cyclesReadAt(): List<Long?> = listOf(cycleStore.read()?.atMs, cycleStore.triedAtMs)
+    fun readingCycles(nowMs: Long) { cycleStore.triedAtMs = nowMs }
     private val rescanGpu = java.util.concurrent.atomic.AtomicBoolean(false)
     fun rescanGpuSources() { rescanGpu.set(true) }
     private val thermalPlatform = buildMap {
@@ -154,6 +164,8 @@ class HardwareRepository(private val context: Context) {
         val adjustedCurrent = rawCurrent?.let { if (batteryOptions.invertCurrent) -it else it }
         return Snapshot(live, listOf(
             Reading("電量", percent?.let { "$it%" }, "ACTION_BATTERY_CHANGED · level / scale"),
+            // Android has a name for it since version 14; a phone maker may have sent it before.
+            extra("android.os.extra.CYCLE_COUNT").let { cycleCount(it, if (it == null || it !in 1..BatteryCycles.MOST) cycleFiles.read(System.currentTimeMillis()) else null, cycleStore.read()) },
             Reading("充放電狀態", status, "ACTION_BATTERY_CHANGED · status"),
             Reading("電源來源", when (extra(BatteryManager.EXTRA_PLUGGED)) { 0 -> "未接電源"; 1 -> "AC"; 2 -> "USB"; 4 -> "無線充電"; 8 -> "底座"; else -> null }, "ACTION_BATTERY_CHANGED · plugged"),
             Reading("電池溫度", temperature?.let { String.format(Locale.ROOT, "%.1f °C", it) }, "ACTION_BATTERY_CHANGED · temperature / 10"),
@@ -168,8 +180,7 @@ class HardwareRepository(private val context: Context) {
                 status = if (rawCharge != null && rawCharge != 0) TemperatureReadStatus.UNIT_UNCONFIRMED else null),
             Reading("雙電芯 · 每芯條件電壓", BatteryElectricalInterpretation.perCellMilliVolts(effectiveVoltage.first, batteryOptions.dualCell)?.let(DisplayFormat::voltage),
                 "電池電壓 ÷ 2", "電壓在 6–10 V 時自動顯示，可在「電池讀值校正」中關閉；假設為兩芯串聯，不代表接線已確認。"),
-            Reading("電池狀態", health, "ACTION_BATTERY_CHANGED · health", "良好不代表容量健康度為 100%"),
-            BatteryPresentation.cycleCount(if (Build.VERSION.SDK_INT >= 34) extra(BatteryManager.EXTRA_CYCLE_COUNT) else null, Build.VERSION.SDK_INT)
+            Reading("電池狀態", health, "ACTION_BATTERY_CHANGED · health", "良好不代表容量健康度為 100%")
         ), memory?.fraction, temperature,
             LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")),
             memory, storage, cores, percent, System.currentTimeMillis(), temperatureReadings, thermal.copy(headroom = headroom), includeTemperatures,

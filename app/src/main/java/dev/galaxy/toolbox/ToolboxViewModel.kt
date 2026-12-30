@@ -106,15 +106,32 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
             }
         }
     }
+    /**
+     * The battery page is in front. If the phone itself has no cycle count and the user has already allowed Shizuku, the count is read
+     * through ADB without another tap. Every read starts a process, so that happens once an hour at most.
+     */
+    fun readCyclesIfDue() {
+        val cycles = mutable.value.snapshot.battery.firstOrNull { it.label == BatteryPresentation.CYCLES }
+        if (!cyclesDue(cycles, repository.cyclesReadAt(), System.currentTimeMillis())) return
+        if (shizukuClient.refresh().connection == ShizukuConnection.READY) readPrivileged(ProbeKind.BATTERY)
+    }
     private fun readPrivileged(kind: ProbeKind) {
         if (monitor?.isActive != true) { pendingPrivileged = kind; return }
         pendingPrivileged = null
         if (privilegedJob?.isActive == true) return
         privilegedJob = viewModelScope.launch {
             mutable.update { it.copy(privilegedBusy = true, privilegedKind = kind, privilegedError = null) }
+            if (kind == ProbeKind.BATTERY) repository.readingCycles(System.currentTimeMillis())
             try {
                 val result = shizukuClient.collect(kind)
-                mutable.update { if (kind == ProbeKind.BATTERY) it.copy(privilegedBattery = result) else it.copy(privilegedGpu = result) }
+                val kept = result.cycles?.let { withContext(Dispatchers.IO) { repository.keepCycles(it) } }
+                mutable.update { old ->
+                    if (kind != ProbeKind.BATTERY) old.copy(privilegedGpu = result)
+                    // The next sample would show it as well, but not before the button is back.
+                    else old.copy(privilegedBattery = result, snapshot = if (kept == null) old.snapshot else old.snapshot.copy(
+                        battery = old.snapshot.battery.map { if (BatteryPresentation.needsAdb(it)) kept else it }),
+                        privilegedError = if (result.cycles == null && !result.reportRead) "系統沒有交出完整的電池報告，請再試一次。" else null)
+                }
             } catch (e: TimeoutCancellationException) { mutable.update { it.copy(privilegedError = "讀取逾時；已停止讀取服務。") } }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) {
@@ -192,7 +209,8 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
                             temperatureHistory.readings() to temperatureHistory.series()
                         }
                     }
-                    mutable.value = mutable.value.copy(snapshot = next, monitorError = null,
+                    mutable.value = mutable.value.copy(monitorError = null,
+                        snapshot = next.copy(battery = BatteryPresentation.withLatestCycles(next.battery, mutable.value.snapshot.battery)),
                         history = mutable.value.history.recent(TimePoint(temperatureNow, next.memoryUsed?.toDouble()), temperatureNow),
                         temperatures = readings, temperatureHistory = series, temperatureNowMs = temperatureNow,
                         temperatureSourcesRead = mutable.value.temperatureSourcesRead || next.temperatureFilesPolled)
@@ -342,6 +360,9 @@ class ToolboxViewModel(application: Application) : AndroidViewModel(application)
     companion object {
         /** Switching screens while folding takes a moment; whoever uses the phone this long without the app has left it. */
         internal const val LEFT_AFTER_MS = 6_000L
+        internal const val CYCLES_GOOD_FOR_MS = 3_600_000L
+        internal fun cyclesDue(cycles: Reading?, readAt: List<Long?>, now: Long): Boolean = cycles != null && BatteryPresentation.needsAdb(cycles) &&
+            readAt.none { it != null && now - it in 0 until CYCLES_GOOD_FOR_MS }
         internal const val INTERIM_EVERY_MS = 30_000L
     }
 }
